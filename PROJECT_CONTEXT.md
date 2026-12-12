@@ -72,6 +72,9 @@ Shared records now store multiple note IDs with author account email and timesta
 ## Active queue, company progress and dismissal feedback
 Applied/dismissed entries leave recommendations; saved/considered stay. Separate dismissed archive and saved/consider/applied application tabs. Company progress and confirmed bulk dismissal/exclusion, with private reversible company suppression in UI. Dismissal events survive restore and sync; SQL migration `supabase/dismissals.sql` logs them into a private append-only table via workspace update trigger. SQL and CI/live verification pending.
 
+## Already applied (2b70cd1)
+Single and bulk dismissal reason. Reapply supabase/dismissals.sql for existing installations. Local DOM simulation passed for two jobs after reload. Chromium launch blocked by macOS sandbox.
+
 ## Status transition fix
 Build replacement decision records before deleting old ones, preserve the existing record key, and ignore stale aliases in lookups. Covers note-only to dismissed/considered/applied and avoids losing note content during a failed transition. Browser regression verification pending.
 
