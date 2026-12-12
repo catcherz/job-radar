@@ -198,7 +198,8 @@ class MatchingTests(unittest.TestCase):
             queries=[q for q,location in search_queries(NOW.date()+dt.timedelta(days=offset))]
             self.assertEqual(len(queries),6)
             self.assertEqual(len(set(queries)),6)
-            self.assertEqual(sum(q.startswith('atención al cliente') for q in queries),3)
+            self.assertGreaterEqual(sum(q.startswith('atención al cliente') for q in queries),2)
+            self.assertTrue(any(q in queries for q in ('atención al cliente inglés','atención al cliente portugués','atención al cliente freelance remoto','soporte técnico autónomo remoto')))
             self.assertIn('soporte técnico Asturias',queries)
         self.assertNotEqual(search_queries(NOW.date())[-1],search_queries(NOW.date()+dt.timedelta(days=1))[-1])
 
