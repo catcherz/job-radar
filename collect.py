@@ -246,6 +246,14 @@ def quality_exclusion(title,description):
     tech=match(r'\b(?:technical support|it support|soporte t[eé]cnico|soporte inform[aá]tico|help\s?desk|service desk|software|saas|application support|product support|plataforma tecnol[oó]gica)\b',t)
     logistics=match(r'\b(?:sector log[ií]stic[oa]|logistics (?:sector|customer service|customer support)|(?:customer (?:service|support)|atenci[oó]n al cliente)\s*[-|:/]?\s*(?:in |en )?(?:logistics|log[ií]stica|transporte|paqueter[ií]a|shipping)|paqueter[ií]a|gesti[oó]n de env[ií]os|parcel delivery)\b',t)
     if customer and logistics and not tech:return ('Industry mismatch','Operational logistics, parcel delivery or shipment support is outside the selected career focus',t)
+    # Hospitality is not itself a mismatch: distinguish property operations from software/product support.
+    hospitality=r'\b(?:hoteles?|hotelero[sas]*|hotels?|hospitality|alojamientos? tur[ií]sticos?|apartamentos? tur[ií]sticos?|resorts?|hostales?)\b'
+    property_ops=r'\b(?:mantenimiento|maintenance|operaciones|operations|funcionamiento diario|day.to.day operations|recepci[oó]n|front desk|housekeeping|limpieza|check[ -]?in|check[ -]?out|atenci[oó]n a hu[eé]spedes|guest services?)\b'
+    software_support=r'\b(?:soporte (?:t[eé]cnico )?(?:de |a |para )?(?:software|aplicaciones|producto|plataforma|saas)|(?:software|application|product|saas|technical|it) support|help\s?desk|service desk)\b'
+    explicit_property_title=match(r'\b(?:recepcionista (?:de |en )?hotel|hotel receptionist|hotel front desk|hotel maintenance|hotel operations|mantenimiento hotelero|guest services agent)\b',t)
+    operational_title=match(property_ops,t)
+    if not match(software_support,t) and (explicit_property_title or (operational_title and match(hospitality,t+' '+desc) and (customer or match(hospitality,t) or match(property_ops,desc)))):
+        return ('Industry mismatch','Hotel or tourist accommodation operations, property maintenance or on-site guest services are outside the selected career focus',t)
     return infrastructure_exclusion(t,desc)
 
 def google_job_links(result):

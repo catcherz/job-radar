@@ -42,3 +42,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 ## Aggregator and Trabajo.org regressions
 - [ ] Verify reported Trabajo.org URL is absent from Matched Jobs and listed as unavailable where present; other unverified Trabajo.org-only URLs appear in Human Verification.
 - [ ] Verify unrelated JobLeads labels render separately as employer not specified; named employers still group. Check real employer metadata before adding extraction rules.
+
+## Hospitality operations regression
+- [ ] Verify the reported hotel operations/maintenance listing moves to Rejected in the existing snapshot and hotel software support remains eligible. Review any false positives from operational titles with hospitality context.

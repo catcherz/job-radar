@@ -50,3 +50,6 @@ Use a common company heading for grouped cards, separate location below title, v
 
 ## D13 — Aggregator labels and Trabajo.org links
 Do not group unrelated vacancies by a known aggregator name; retain source attribution and raw identity, without guessing employers. A user-reported unavailable Trabajo.org path is excluded unless an existing non-checked-provider alternative is available. Other Trabajo.org links require availability verification unless a specific closure is established. Use the existing shared request cap, stop on blocks, no external redirects, no additional paid API calls. Do not equate HTTP 200 with an open job.
+
+## D14 — Hospitality operations mismatch
+Operational hotel/apartment maintenance, front desk and property/guest services roles are outside the selected career focus. Use explicit property-service titles or operational title signals with hospitality context, preserve software/product/technical support roles and avoid excluding generic support solely by industry. Regression: Auxiliar de Operaciones / Mantenimiento y Atención al Cliente. Reason: Industry mismatch.

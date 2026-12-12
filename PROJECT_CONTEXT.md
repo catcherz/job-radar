@@ -59,3 +59,6 @@ Shared job header across matched, audit and tracker views: company first, New ab
 
 ## Aggregator identity and Trabajo.org availability
 Treat exact aggregator-only company labels (JobLeads, Jooble, Trabajo.org) as unknown employers for display and grouping, retaining raw data/IDs. Extend bounded Jooble URL checker to Trabajo.org using the same total 20 HTTP request budget. Reported unavailable exact Trabajo.org path is screened offline; other unchecked/reachable Trabajo.org-only links go to review. Verification pending.
+
+## Hospitality operations screening
+Exclude hotel/tourist accommodation operational and property maintenance roles when title and sector evidence indicate on-site property services, not simply because hospitality is mentioned. Preserve technical/software support for hotels and generic customer support without property-operations evidence. Applies during collection and offline snapshot build. Tests added; verification pending.

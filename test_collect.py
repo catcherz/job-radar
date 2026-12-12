@@ -329,6 +329,27 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(rows[0]['code'],'Industry mismatch')
         self.assertIsNone(quality_exclusion('Technical Support for Logistics Software','Troubleshoot the SaaS platform.'))
 
+    def test_hotel_operations_excluded_not_software_support(self):
+        title='Auxiliar de Operaciones / Mantenimiento y Atención al Cliente'
+        desc='En nuestro grupo hotelero buscamos una persona polivalente y resolutiva para apoyar en el funcionamiento diario de nuestros apartamentos turísticos y hoteles.'
+        rows=[]
+        self.assertIsNone(classify(job(title=title,description=desc),NOW,rows))
+        self.assertEqual(rows[0]['code'],'Industry mismatch')
+        self.assertFalse(rows[0]['review'])
+        self.assertEqual(quality_exclusion('Hotel Receptionist','Guest check-in and check-out.')[0],'Industry mismatch')
+        self.assertEqual(quality_exclusion('Customer Service and Operations Assistant','Daily operations of tourist apartments and hotels.')[0],'Industry mismatch')
+        for title,desc in [
+            ('Technical Support for Hotels','Help hotels troubleshoot their booking software.'),
+            ('Soporte de software hotelero','Atención al cliente, hoteles y operaciones.'),
+            ('Customer Support Specialist','Support clients in the hospitality industry.'),
+            ('Customer Operations Specialist','Support a SaaS platform.'),
+        ]:
+            with self.subTest(title=title):
+                self.assertIsNone(quality_exclusion(title,desc))
+        snapshot=apply_snapshot_quality({'jobs':[{'title':'Auxiliar de Operaciones / Mantenimiento y Atención al Cliente','description':'Funcionamiento diario de hoteles.'}]})
+        self.assertEqual(snapshot['jobs'],[])
+        self.assertEqual(snapshot['rejected'][0]['code'],'Industry mismatch')
+
     def test_jooble_link_quality(self):
         closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
         known='https://es.jooble.org/jdp/-3492522069121888560'
