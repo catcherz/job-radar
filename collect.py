@@ -66,6 +66,7 @@ def indexed_jobs():
     key=os.environ.get('SERPAPI_KEY','').strip()
     if not key: return
     now=dt.datetime.now(UTC)
+    completed=0
     for query in SEARCH_QUERIES:
         try:
             response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','api_key':key}))
@@ -75,6 +76,7 @@ def indexed_jobs():
         if response.get('error'):
             print('Google Jobs provider returned an error',file=sys.stderr)
             continue
+        completed+=1
         for r in response.get('jobs_results',[]):
             ext=r.get('detected_extensions') or {}
             options=[]
@@ -88,6 +90,8 @@ def indexed_jobs():
             remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|en remoto)\b',loc+' '+plain(r.get('title')))
             # Never infer Spain eligibility from the query itself.
             yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=options,indexed=True)
+    if not completed: raise RuntimeError('No Google Jobs requests succeeded')
+    print(f'Google Jobs queries completed: {completed}/{len(SEARCH_QUERIES)}')
 def source_list():
     yield 'Remotive',remotive
     yield 'Arbeitnow',arbeitnow
