@@ -370,6 +370,37 @@ class MatchingTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertIsNone(quality_exclusion(title,desc))
 
+    def test_spanish_support_duties_live_and_snapshot(self):
+        title='Atención al Cliente'
+        admin='Auxiliar Administrativo/a de Atención al Cliente'
+        tasks='Tramitación de contratos, gestión de cobros y archivo de expedientes.'
+        cases=[
+            (title, tasks, 'rejected'),
+            (admin, 'Cambios de titularidad y emisión de facturas.', 'rejected'),
+            ('Atencion al cliente', 'Gestion de contratos y gestion de cobros.', 'review'),
+            (admin, 'Seguimiento de incidencias y gestión de documentación digital.', 'review'),
+            (admin+' y Contratación', '', 'review'),
+            (title, 'Trabajo cara al público para promocionar productos.', 'review'),
+            ('Teleoperador '+title, 'Resolución de dudas por teléfono. Abrir incidencia y realizar seguimiento.', 'jobs'),
+            (title, 'Resolver dudas sobre contratos y facturas.', 'jobs'),
+            (title, 'Soporte de software para empresas. '+tasks, 'jobs'),
+            (title, 'Gestión documental. Gestión documental.', 'jobs'),
+        ]
+        for name,desc,bucket in cases:
+            with self.subTest(name=name,desc=desc):
+                item=job(title=name,description=desc)
+                rows=[]
+                result=classify(item,NOW,rows)
+                if bucket=='jobs':
+                    self.assertFalse(result['needs_review'])
+                else:
+                    self.assertIsNone(result)
+                    self.assertEqual(rows[0]['review'],bucket=='review')
+                    self.assertTrue(rows[0]['evidence'])
+                snapshot=apply_snapshot_quality({'jobs':[item]})
+                self.assertEqual(len(snapshot[bucket]),1)
+                self.assertEqual(snapshot,apply_snapshot_quality(snapshot))
+
     def test_jooble_link_quality(self):
         closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
         known='https://es.jooble.org/jdp/-3492522069121888560'
