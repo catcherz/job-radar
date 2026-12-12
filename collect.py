@@ -1,7 +1,7 @@
-import datetime as dt, hashlib, html, json, re, sys
+import datetime as dt, hashlib, html, json, re, sys, os
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 ROOT=Path(__file__).parent
 UTC=dt.timezone.utc
 def fetch(url):
@@ -44,10 +44,55 @@ def ashby(board,company):
         if r.get('isListed') is False: continue
         loc='; '.join(dict.fromkeys([r.get('location') or '',*[x.get('location','') for x in r.get('secondaryLocations',[]) if isinstance(x,dict)]]))
         yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True)
+SEARCH_QUERIES = [
+    'technical support help desk remote Spain',
+    'customer support player support remote Spain',
+    'junior QA manual tester game tester Spain',
+    'junior Java developer trainee Spain',
+    'soporte técnico atención al cliente Asturias Oviedo Gijón',
+    'soporte técnico help desk teletrabajo España',
+]
+def job_portal(url):
+    host=(urlparse(url).hostname or '').lower()
+    for domain,label in [('linkedin.com','LinkedIn'),('indeed.com','Indeed'),('infojobs.net','InfoJobs')]:
+        if host==domain or host.endswith('.'+domain): return label
+    return None
+def indexed_date(value, now):
+    m=re.fullmatch(r'(\d+)\+?\s*(hour|day|week|month)s?\s+ago',plain(value),re.I)
+    if not m: return now.isoformat() if plain(value).lower()=='today' else None
+    n=int(m[1]); unit=m[2].lower()
+    return (now-dt.timedelta(hours=n if unit=='hour' else n*24*{'day':1,'week':7,'month':30}[unit])).isoformat()
+def indexed_jobs():
+    key=os.environ.get('SERPAPI_KEY','').strip()
+    if not key: return
+    now=dt.datetime.now(UTC)
+    for query in SEARCH_QUERIES:
+        try:
+            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','api_key':key}))
+        except Exception as e:
+            print('Google Jobs request failed:',type(e).__name__,file=sys.stderr)
+            continue
+        if response.get('error'):
+            print('Google Jobs provider returned an error',file=sys.stderr)
+            continue
+        for r in response.get('jobs_results',[]):
+            ext=r.get('detected_extensions') or {}
+            options=[]
+            for opt in r.get('apply_options') or []:
+                u=opt.get('link') or ''
+                name=job_portal(u)
+                if name and urlparse(u).scheme=='https' and name not in [x['name'] for x in options]:
+                    options.append({'name':name,'url':u})
+            if not options: continue
+            loc=plain(r.get('location'))
+            remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|en remoto)\b',loc+' '+plain(r.get('title')))
+            # Never infer Spain eligibility from the query itself.
+            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=options,indexed=True)
 def source_list():
     yield 'Remotive',remotive
     yield 'Arbeitnow',arbeitnow
     yield 'Jobicy',jobicy
+    if os.environ.get('SERPAPI_KEY','').strip(): yield 'Google Jobs (LinkedIn / Indeed / InfoJobs)',indexed_jobs
     for board,company in [('scopely','Scopely'),('aircallioinc','Aircall'),('nuitee','Nuitée'),('infinniinnovationssa','Infinni'),('globalizationpartners','G-P'),('talkdesk2','Talkdesk'),('extrahopnetworks','ExtraHop'),('bidmachine','BidMachine')]:
         yield company,lambda b=board,c=company:greenhouse(b,c)
     for board,company in [('jobgether','Jobgether'),('veeva','Veeva Systems')]:
@@ -77,7 +122,7 @@ def classify(j,now):
     if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return
     if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return
     if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return
-    terms={'Zendesk':'zendesk','Jira':'jira','Confluence':'confluence','Troubleshooting':'troubleshoot|diagnostic','Bug reproduction':'bug|defect|reproduc','Windows':'windows','CRM':'crm|salesforce|hubspot|dynamics 365|pipedrive','Gaming':'gaming|video games|player support','Spanish':'spanish|español','Portuguese':'portuguese|português','English':'english|inglés','Java (training)':'\\bjava\\b','API (training)':'rest api|api testing','SQL (training)':'\\bsql\\b'}
+    terms={'Zendesk':'zendesk','Jira':'jira','Confluence':'confluence','Troubleshooting':'troubleshoot|diagnostic','Bug reproduction':'bug|defect|reproduc','Windows':'windows','CRM':'crm|salesforce|hubspot|dynamics 365|pipedrive','Gaming':'gaming|video games|player support','Spanish':'spanish|español','Portuguese':'portuguese|português','English':'english|inglés','Java (training)':r'\bjava\b','API (training)':'rest api|api testing','SQL (training)':r'\bsql\b'}
     skills=[k for k,p in terms.items() if match(p,t+' '+desc)]
     score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
     gaps=[]
@@ -86,24 +131,29 @@ def classify(j,now):
     if cat=='Developer':gaps.insert(0,'Commercial development experience not established')
     if cat=='QA':gaps.insert(0,'Formal commercial QA experience not established')
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
+    if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
     if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=9
     if match(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc): return
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')))
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
     except (OSError,ValueError):old={}
     results={};statuses=[];success=0
+    if not os.environ.get('SERPAPI_KEY','').strip(): statuses.append({'name':'Google Jobs (LinkedIn / Indeed / InfoJobs)','status':'Not configured — SERPAPI_KEY required'})
     for name,fn in source_list():
         try:
             items=list(fn());success+=1;matched=0
             for item in items:
                 j=classify(item,now)
                 if j:
-                    matched+=1;results.setdefault(j['id'],j)
+                    matched+=1
+                    existing=results.setdefault(j['id'],j)
+                    links={x['name']:x for x in existing.get('portal_links',[])+j.get('portal_links',[])}
+                    existing['portal_links']=list(links.values())
             statuses.append({'name':name,'status':f'{len(items)} fetched / {matched} matched'})
             print(f'{name}: {len(items)} fetched / {matched} matched')
         except Exception as e:
