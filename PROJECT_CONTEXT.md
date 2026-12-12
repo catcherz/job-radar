@@ -1,0 +1,49 @@
+# Project context
+
+Last reconstructed: 2026-12-12. Baseline code: [79b6d78](https://github.com/catcherz/job-radar/commit/79b6d784635a27a7a92c43339542b244cf450c30).
+This is a provisional handover based on repository documentation, source/diffs, workflow configuration and the latest reported issues. The full earlier chat archive has not yet been reviewed. Do not treat this as a complete history.
+
+## Product
+Job Radar is an English-language, static job-search and screening dashboard for opportunities in Asturias, Spain and Europe. Customer-facing support is the priority, followed by technical/IT support, suitable junior/manual QA and junior developer (Java/API) roles. Spain-compatible remote work is important; hybrid/on-site and relocation opportunities are also represented. Ordinary employment and explicitly indicated freelance/contractor work are eligible. No candidate identity or CV is published.
+
+- Repository: https://github.com/catcherz/job-radar
+- Dashboard: https://catcherz.github.io/job-radar/
+- Search workflow: https://github.com/catcherz/job-radar/actions/workflows/daily.yml
+
+## Architecture
+| File | Responsibility |
+| --- | --- |
+| `collect.py` | Python collection, classification, scores, deduplication and availability screening |
+| `state.json` | Search history/state used by collector |
+| `site/jobs.js` | Generated vacancy snapshot |
+| `site/index.html` | Dashboard and browser-local application decisions |
+| `build_site.py` | Build cache-safe static Pages output in `_site`; apply offline snapshot quality gate |
+| `test_collect.py` | Python matching/collection regression tests |
+| `test_ui.py` | Playwright browser interaction and responsive-layout tests |
+| `diagnose_google_jobs.py` | Google Jobs diagnostic script |
+| `.github/workflows/daily.yml` | Scheduled/manual search and push-triggered deployment |
+| `.github/workflows/test-google-jobs.yml` | Google Jobs diagnostic workflow |
+
+## Collection and deployment
+- Automated feeds: Remotive, Arbeitnow, plus optional SerpApi Google Jobs discovery of indexed public listings, including LinkedIn, Indeed and InfoJobs. No direct LinkedIn/Indeed/InfoJobs API integration. Manual portal shortcuts remain available.
+- Google Jobs budget: six requests per search, normally 186 or fewer per 31-day month before manual/diagnostic runs. Confirm actual provider quota separately.
+- Query allocation per README: three customer-service searches, one Asturias technical-support search, one rotating technical-support query, one alternating junior QA/Java query. Spanish contractor variants rotate within the same budget.
+- Scheduled search: 09:00 Europe/Madrid. Manual search requires authenticated GitHub Actions workflow dispatch. Search runs update state and snapshot; code pushes to configured paths test and deploy existing snapshot without collection. Markdown-only changes are not among the configured push paths.
+- Workflow uses Python 3.12; local collection supports Python 3.10+ per README. Push workflow installs Playwright 1.51.0 and Chromium for UI tests.
+- Refresh data reloads the published snapshot, not a live search. Last search shows the collection timestamp, not deployment time.
+
+## Screening and UI
+- Matched Jobs: suggested matches start at 60/100; strong matches at 80+. Scores are heuristic.
+- Human Verification: uncertainties about eligibility, languages, tools, QA experience or availability. Rejected: definite mismatches and known unavailable links, with reason/evidence.
+- Relevant entry-level or transferable QA experience can match; unclear QA experience or up to one year of mandatory QA experience goes to review; mandatory professional QA experience over one year is rejected. Unfamiliar tools are not automatic exclusions. Senior/lead/advanced support and QA automation roles are outside the target.
+- Distinguish contractor work from customer-facing B2B experience; explicit Spain-compatible remote contractor roles receive a modest score boost. Verify eligibility and contract terms on original posting.
+- Dashboard includes company grouping, category/location/workplace/source/status filters, source breakdown, review/rejection evidence, CV variant recommendations, application tracker and decision export/import. Personal statuses (saved, consider, applied, dismissed) are browser-local, not synced. Tracked entries can survive disappearance from search results.
+- Source-provided descriptions are sanitized plain text capped at 12,000 characters, disclosed on demand. Indexed descriptions may be excerpts. Public redistribution rights require verification.
+
+## Latest implemented change: availability and relevance
+- [f66124c](https://github.com/catcherz/job-radar/commit/f66124c4255ac21b9380212673efe310e8262338): Jooble URL screening, alternative-link preference, bounded HTTP checks, explicit Galician and operational logistics exclusions, offline quality gate and regression tests.
+- [79b6d78](https://github.com/catcherz/job-radar/commit/79b6d784635a27a7a92c43339542b244cf450c30): preserves prior review evidence and hides the Open full vacancy action inside descriptions when code is Vacancy unavailable.
+- The push workflow for 79b6d78 reported completed/success (Deploy site (no search)). The configured workflow includes collector and UI tests. No independent local test execution or production regression test was performed during this handover.
+- Current next step: verify published behavior and the next search snapshot; do not reimplement the existing fix without evidence of a regression.
+
+See [DECISIONS.md](DECISIONS.md) for rule rationale and [BACKLOG.md](BACKLOG.md) for open verification tasks.

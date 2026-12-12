@@ -1,0 +1,29 @@
+# Backlog and verification
+
+Last updated: 2026-12-12. Status reconstructed from the repository and latest reported issues. This is not a complete list of historical requests.
+
+## P0 — Verify latest fix (implemented, production regression pending)
+- [ ] On the published dashboard, reload data and verify known expired/generic Jooble URLs are absent from Matched Jobs.
+- [ ] Verify remaining Jooble-only unresolved/reachable listings appear in Human Verification with availability evidence, and known closed ones are rejected (where present in the snapshot).
+- [ ] Verify both reported Galician and logistics examples are rejected if present; verify optional Galician and technical logistics software support are not rejected by those rules.
+- [ ] Verify closed vacancy description actions are hidden and previous review evidence is retained.
+- [ ] Verify current search timestamp, existing browser decisions, filters and application tracker are unaffected.
+- [ ] Inspect the next scheduled or explicitly authorized manual search: verify request budget, quality-gate behavior, source counts and new search timestamp. Do not dispatch a paid search solely to update docs.
+
+Implemented: f66124c and 79b6d78. Latest push deployment reported success. Tests for the concrete examples and offline gate are in test_collect.py; production smoke testing has not been independently completed.
+
+## P1 — Improve availability quality (proposals, not approved implementation)
+- [ ] Measure how many Jooble-only results are closed, reachable or unverified. Consider a provider-specific expiry strategy based on evidence, not just HTTP 200.
+- [ ] Evaluate false positives/negatives in alternate links and non-Jooble sources; no equivalent general availability checker is currently confirmed.
+- [ ] Evaluate whether permitted page content signals or structured vacancy expiry dates can improve verification without bypassing restrictions or expanding quota. Respect source access policies.
+- [ ] Review language and industry regex coverage using real false positives/negatives. Add regression tests before changes.
+- [ ] Check the actual results of experimental Spanish query variants; keep the six-request budget.
+- [ ] Verify description redistribution permissions for public sources before expanding description publishing.
+
+## P2 — Recover historical context
+- [ ] Review the requested ChatGPT export privately when it becomes available; extract only project-relevant, non-sensitive decisions and unfinished tasks.
+- [ ] Reconcile archive history with current code; label historical, superseded and proposed decisions separately.
+- [ ] Update AGENTS.md, PROJECT_CONTEXT.md, DECISIONS.md and this backlog. Never commit the raw archive or personal information.
+
+## Definition of done for changes
+Relevant automated tests, clear verification results, no unintended API calls, and updated documentation for material changes. Record untested behavior honestly.

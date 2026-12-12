@@ -1,0 +1,40 @@
+# Technical and product decisions
+
+Reconstructed 2026-12-12 from current README, code, UI and recent commit diffs. Historical rationale not evidenced by those sources remains provisional. Update this log when a decision changes.
+
+## D01 — Lightweight public architecture
+Use Python collection and a static English GitHub Pages dashboard, with GitHub Actions scheduling/deployments. No server or user account is required for browser-local decisions. Do not publish personal information or secrets.
+
+## D02 — Separate collection and deployment
+Scheduled or authenticated manual searches spend collection quota. Pushes of configured code/UI files deploy the existing snapshot; offline quality screening can improve older data without network calls. Refresh data reloads the published results. Preserve the actual last-search timestamp.
+
+## D03 — Bounded discovery
+Use Remotive/Arbeitnow plus optional SerpApi indexed Google Jobs discovery, not direct portal APIs or unrestricted scraping. Six Google Jobs requests per search; prefer support searches and rotate other tracks/Spanish contractor terms. Keep manual portal shortcuts. Verify actual quotas and provider redistribution terms before expansion.
+
+## D04 — Explainable relevance screening
+Prioritize customer support, then relevant IT support, junior QA and junior developer tracks. Use deterministic heuristics and expose reasons/evidence. Do not present scores as probabilities. Ambiguous mandatory requirements or transferable experience go to Human Verification rather than automatic rejection.
+
+## D05 — Geography and contract type
+Distinguish remote eligibility from a search-query location. Track workplace format and relocation separately. Explicit freelance/contractor signals are not the same as B2B customer support experience. Do not exclude ordinary employment; verify international eligibility.
+
+## D06 — Availability: Jooble
+Implemented in [f66124c](https://github.com/catcherz/job-radar/commit/f66124c4255ac21b9380212673efe310e8262338).
+- Prefer non-Jooble application links where available; alternative links are not themselves proof of vacancy availability.
+- Reject known closed URLs/IDs, closedJob=true redirects, generic search URLs and HTTP 404/410.
+- For Jooble-only otherwise relevant listings: max 20 HTTP requests per search, cache checks within run, follow only Jooble redirects, bounded redirect loop and timeout. Stop further checks on 401/403/429. Network failures, blocked or unchecked pages remain unverified.
+- A 200 response means page reachable, not confirmed open. Remaining Jooble-only cases go to Human Verification.
+- Apply offline quality gate to older matched/review rows at build time without consuming search quota. Source breakdown counts can still reflect original collection.
+
+## D07 — Explicit language and sector mismatches
+Implemented in f66124c. Reject explicit mandatory Galician (gallego/galego/Galician), not optional knowledge or merely a location in Galicia. Reject operational logistics/parcel/shipment customer service; preserve technical support of logistics software/SaaS.
+Regression examples:
+- TELEOPERADOR (H/M/X) DE ATENCION AL CLIENTE CON GALLEGO TURNO NOCTURNO TELETRABAJO -> Language requirement / Rejected.
+- Gestor/A de Atención al Cliente | Sector Logístico -> Industry mismatch / Rejected.
+- Technical Support for Logistics Software -> not excluded by the logistics rule.
+- Jooble SearchResult?closedJob=True -> closed.
+
+## D08 — Preserve screening evidence
+[79b6d78](https://github.com/catcherz/job-radar/commit/79b6d784635a27a7a92c43339542b244cf450c30) preserves original review evidence across repeated offline quality gates and hides the description's Open full vacancy button for known unavailable vacancies.
+
+## D09 — Descriptions and decisions
+Retain source-provided sanitized text, capped at 12,000 characters; no extra scraping to obtain full descriptions. Store user decisions locally in the browser, allow backup/restore and preserve tracked applications when vacancies vanish. Avoid persisting long descriptions in decision backups. Check source content redistribution rights.

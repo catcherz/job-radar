@@ -25,3 +25,11 @@ The collector retains source-provided descriptions as sanitized plain text, capp
 
 ## Availability and relevance checks
 Jooble application URLs are ranked below other application links. Known closed or generic Jooble search URLs are rejected. For Jooble-only potentially relevant listings, the collector makes at most 20 public HTTP requests per search, follows only Jooble redirects, stops on access blocks/rate limits, and routes unresolved or merely reachable pages to human verification rather than assuming a live vacancy. A deployment also applies an offline quality gate to older snapshots without making network calls or spending search quota. Explicit mandatory Galician and operational logistics/parcel customer-service titles are excluded; technical support for logistics software remains eligible. Source breakdown reflects the original collection counts, before offline quality updates.
+
+## Project handover and AI-assisted development
+- [AGENTS.md](AGENTS.md): working instructions for future development sessions.
+- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md): current product, architecture and verified state.
+- [DECISIONS.md](DECISIONS.md): technical and screening decisions.
+- [BACKLOG.md](BACKLOG.md): verification tasks, proposed improvements and historical-context recovery.
+
+These documents are a provisional reconstruction as of 2026-12-12. Keep them up to date; never publish private conversation archives or candidate details.
