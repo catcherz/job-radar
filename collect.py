@@ -46,12 +46,12 @@ def ashby(board,company):
         loc='; '.join(dict.fromkeys([r.get('location') or '',*[x.get('location','') for x in r.get('secondaryLocations',[]) if isinstance(x,dict)]]))
         yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True)
 SEARCH_QUERIES = [
-    'technical support help desk remote Spain',
-    'customer support player support remote Spain',
-    'junior QA manual tester game tester Spain',
-    'junior Java developer trainee Spain',
-    'soporte técnico atención al cliente Asturias Oviedo Gijón',
-    'soporte técnico help desk teletrabajo España',
+    'technical support',
+    'customer support remote',
+    'QA tester junior',
+    'junior Java developer',
+    'soporte técnico Asturias',
+    'soporte técnico teletrabajo',
 ]
 def job_portal(url):
     host=(urlparse(url).hostname or '').lower()
@@ -76,7 +76,7 @@ def indexed_jobs():
     completed=0
     for query in SEARCH_QUERIES:
         try:
-            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','location':'Spain','api_key':key}))
+            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','location':'Spain','api_key':key}))
         except HTTPError as e:
             try: detail=json.loads(e.read()).get('error','')
             except (ValueError,OSError): detail=''
@@ -119,14 +119,19 @@ def source_list():
         yield company,lambda b=board,c=company:lever(b,c)
     for board,company in [('wetravel','WeTravel'),('roompricegenie','RoomPriceGenie'),('ashby','Ashby'),('nivoda','Nivoda'),('labhouse','LABHOUSE'),('camunda','Camunda')]:
         yield company,lambda b=board,c=company:ashby(b,c)
-def classify(j,now):
+def classify(j,now,rejected=None,feed=None):
     t=plain(j['title']); desc=plain(j['description']); loc=plain(j['location']); url=j.get('url') or ''
-    if urlparse(url).scheme!='https' or not j.get('company') or not t: return
-    if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return
+    def reject(code,reason,evidence=''):
+        if rejected is not None:
+            d=date(j.get('date'))
+            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180]))
+        return None
+    if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
+    if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
     if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',65
     elif match(r'\b(technical support|it support|help\s?desk|service desk|customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|game master|customer success (?:associate|specialist|representative)|game support|product support|application support|support engineer|support specialist|support agent|soporte|atenci[oó]n al cliente)\b',t): cat,base='Support',74
     elif match(r'\b(java|backend|back.end|software developer|software engineer|desarrollador)\b',t) and match(r'\b(junior|trainee|intern\w*|graduate|entry.level|becario|pr[aá]cticas)\b',t): cat,base='Developer',50
-    else:return
+    else:return reject('Career track','Title does not match configured support, QA or junior developer patterns',t)
     local=match(r'\b(oviedo|asturias|gij[oó]n|av[ií]l[eé]s)\b',loc)
     spain=match(r'\b(spain|españa|madrid|barcelona|valencia|m[aá]laga|sevilla|alicante|bilbao|zaragoza|granada|santander|vigo|galicia)\b',loc)
     broad=match(r'\b(europe|european union|eu|emea|worldwide|anywhere|global|european economic area|eea|western europe)\b',loc)
@@ -137,11 +142,11 @@ def classify(j,now):
     elif local: geo='Asturias'
     elif spain and not restricted: geo='Spain – relocation'
     elif eu and (remote or match(r'\b(spanish|español|portuguese|português|relocation)\b',t+' '+desc)): geo='EU – relocation'
-    else:return
+    else:return reject('Location / eligibility','Location or work arrangement does not satisfy configured Spain/EU rules',loc+'; remote flag: '+str(remote))
     d=date(j['date'])
-    if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return
-    if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return
-    if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return
+    if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return reject('Posting age','Aggregator listing older than 21 days',d.isoformat())
+    if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return reject('Not a specific opening','General application or talent pool',t)
+    if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return reject('Experience requirement','Description matches rule for 3+ years in development or automation',re.search(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc,re.I).group(0))
     terms={'Zendesk':'zendesk','Jira':'jira','Confluence':'confluence','Troubleshooting':'troubleshoot|diagnostic','Bug reproduction':'bug|defect|reproduc','Windows':'windows','CRM':'crm|salesforce|hubspot|dynamics 365|pipedrive','Gaming':'gaming|video games|player support','Spanish':'spanish|español','Portuguese':'portuguese|português','English':'english|inglés','Java (training)':r'\bjava\b','API (training)':'rest api|api testing','SQL (training)':r'\bsql\b'}
     skills=[k for k,p in terms.items() if match(p,t+' '+desc)]
     score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
@@ -153,7 +158,7 @@ def classify(j,now):
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
     if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
     if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=9
-    if match(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc): return
+    if match(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc): return reject('Language requirement','Description matches rule for a language outside the confirmed profile',re.search(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc,re.I).group(0))
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
@@ -162,19 +167,21 @@ def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
     except (OSError,ValueError):old={}
-    results={};statuses=[];success=0
+    results={};statuses=[];success=0;rejected=[]
     if not os.environ.get('SERPAPI_KEY','').strip(): statuses.append({'name':'Google Jobs (LinkedIn / Indeed / InfoJobs)','status':'Not configured — SERPAPI_KEY required'})
     for name,fn in source_list():
         try:
-            items=list(fn());success+=1;matched=0
+            items=list(fn());success+=1;matched=0;before=len(rejected)
             for item in items:
-                j=classify(item,now)
+                j=classify(item,now,rejected,name)
                 if j:
                     matched+=1
                     existing=results.setdefault(j['id'],j)
                     links={x['name']:x for x in existing.get('portal_links',[])+j.get('portal_links',[])}
                     existing['portal_links']=list(links.values())
-            statuses.append({'name':name,'status':f'{len(items)} fetched / {matched} matched'})
+            counts={}
+            for row in rejected[before:]: counts[row['code']]=counts.get(row['code'],0)+1
+            statuses.append({'name':name,'status':f'{len(items)} fetched / {matched} matched','fetched':len(items),'matched':matched,'rejected':len(rejected)-before,'reasons':counts})
             print(f'{name}: {len(items)} fetched / {matched} matched')
         except Exception as e:
             print(name,type(e).__name__,file=sys.stderr);statuses.append({'name':name,'status':'unavailable'})
@@ -183,7 +190,7 @@ def main():
     seen={k:v for k,v in old.get('seen',{}).items() if v>=cutoff}
     for j in results.values():j['fresh']=j['id'] not in seen;seen[j['id']]=now.isoformat()
     jobs=sorted(results.values(),key=lambda j:(j['score'],j['date'] or ''),reverse=True)[:100]
-    data={'updated':now.isoformat(),'sources':statuses,'jobs':jobs}
+    data={'updated':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':rejected}
     (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
     print(f'{len(jobs)} matched listings')
