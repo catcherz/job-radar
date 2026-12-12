@@ -51,7 +51,7 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(result['needs_review'])
         self.assertTrue(result['tool_gaps'])
     def test_qa_with_tools_retained(self):
-        result=classify(job(title='Junior QA Tester',description='Postman and Selenium',location='Madrid, Spain',remote=False),NOW)
+        result=classify(job(title='Junior QA Tester',description='No previous experience required. Postman and Selenium',location='Madrid, Spain',remote=False),NOW)
         self.assertGreaterEqual(result['score'],60)
         self.assertFalse(result['needs_review'])
     def test_relocation_support_with_tools_retained(self):
@@ -128,5 +128,33 @@ class MatchingTests(unittest.TestCase):
         rows=[]
         self.assertIsNone(classify(job(title='Junior Java Developer',description='3 years of commercial software development'),NOW,rows))
         self.assertFalse(rows[0]['review'])
+
+    def test_qa_experience_entry(self):
+        for desc in ['No prior QA experience required','No previous experience required','Sin experiencia','0 years of experience','Fresh graduates welcome']:
+            with self.subTest(desc=desc):
+                result=classify(job(title='QA Engineer',description=desc),NOW)
+                self.assertIsNotNone(result)
+                self.assertFalse(result['needs_review'])
+
+    def test_qa_experience_review(self):
+        for desc in ['', 'Knowledge of Postman and Selenium', '1 year of QA experience required', '6 months of testing experience', '1-3 years of QA experience', '2 years of QA experience preferred', 'Experiencia de un año en QA']:
+            with self.subTest(desc=desc):
+                result=classify(job(title='QA Engineer',description=desc),NOW)
+                self.assertIsNotNone(result)
+                self.assertTrue(result['needs_review'])
+                self.assertTrue(result['qa_review'])
+
+    def test_qa_experience_rejection(self):
+        for desc in ['2+ years of QA experience required','Minimum 3 years of experience in software testing','18 months of testing experience','More than 1 year of QA experience','2-4 years of QA experience','Mínimo 2 años de experiencia en QA','1.5 years of testing experience']:
+            with self.subTest(desc=desc):
+                rows=[]
+                self.assertIsNone(classify(job(title='Junior QA Engineer',description=desc),NOW,rows))
+                self.assertEqual(rows[0]['code'],'QA experience requirement')
+                self.assertFalse(rows[0]['review'])
+
+    def test_qa_experience_not_support_experience(self):
+        result=classify(job(title='QA Engineer',description='No QA experience required. 3 years of experience in customer support'),NOW)
+        self.assertIsNotNone(result)
+        self.assertFalse(result['needs_review'])
 
 if __name__=='__main__': unittest.main()
