@@ -62,3 +62,6 @@ Treat exact aggregator-only company labels (JobLeads, Jooble, Trabajo.org) as un
 
 ## Hospitality operations screening
 Exclude hotel/tourist accommodation operational and property maintenance roles when title and sector evidence indicate on-site property services, not simply because hospitality is mentioned. Preserve technical/software support for hotels and generic customer support without property-operations evidence. Applies during collection and offline snapshot build. Tests added; verification pending.
+
+## Private shared workspace (Supabase, setup pending)
+Public static site supports optional email/password sign-in and a private allowlisted shared workspace. SQL setup: `supabase/setup.sql`. Signed-out local records remain separate; explicit import avoids overwriting existing workspace records. Notes added to decision storage, including note-only entries. Sync uses revision-guarded updates, per-record three-way merge and explicit same-record conflict resolution. Polls while visible; local unsynced cache per account. Auth session is tab-session scoped. Deployment, real database/RLS and multi-device verification pending.

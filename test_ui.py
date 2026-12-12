@@ -52,6 +52,18 @@ def main():
                 ]""")
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
+                assert page.locator("#cloudOpen").inner_text()=="Sign in"
+                note=page.locator("#jobs .vacancy-note")
+                note.locator("summary").click()
+                note.locator("textarea").fill("Private test note")
+                note.get_by_role("button",name="Save note").click()
+                assert page.evaluate("Object.values(decisions)[0].note")=="Private test note"
+                assert page.evaluate("Object.values(decisions)[0].status")=="note"
+                assert page.evaluate("""() => {
+                    const base={a:{n:1}},local={a:{n:2}},remote={a:{n:1},b:{n:3}};
+                    const result=mergeCloud(base,local,remote);
+                    return result.conflicts.length===0 && result.merged.a.n===2 && result.merged.b.n===3 && mergeCloud(base,local,{a:{n:4}}).conflicts.length===1;
+                }""")
                 assert page.locator("#jobs .new-status").inner_text()=="New"
                 assert page.locator("#jobs .vacancy-company strong").inner_text()=="Example Co"
                 assert page.locator("#jobs .vacancy-location").inner_text()=="Spain"

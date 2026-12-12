@@ -53,3 +53,6 @@ Do not group unrelated vacancies by a known aggregator name; retain source attri
 
 ## D14 — Hospitality operations mismatch
 Operational hotel/apartment maintenance, front desk and property/guest services roles are outside the selected career focus. Use explicit property-service titles or operational title signals with hospitality context, preserve software/product/technical support roles and avoid excluding generic support solely by industry. Regression: Auxiliar de Operaciones / Mantenimiento y Atención al Cliente. Reason: Industry mismatch.
+
+## D15 — Optional private workspace
+Keep public job listings and signed-out local decisions. Authenticated allowlisted members share only their workspace records through Supabase RLS. No service keys or account details in Git. Use revision checks and three-way merge, explicit local import, conflict choices and local unsynced recovery. Notes are private and separate from the application status. Disable public registration in Supabase; members added manually by UID.
