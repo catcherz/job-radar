@@ -36,7 +36,7 @@ def greenhouse(board,company):
 def lever(board,company):
     for r in fetch(f'https://api.lever.co/v0/postings/{board}?mode=json'):
         c=r.get('categories') or {}
-        loc='; '.join(dict.fromkeys([c.get('location') or '',*(c.get('allLocations') or [])]))
+        loc='; '.join(dict.fromkeys([str(c.get('location') or ''),*[str(x) for x in (c.get('allLocations') or [])]]))
         desc=' '.join([r.get('descriptionPlain') or '',*(plain(x.get('content')) for x in r.get('lists',[]))])
         yield dict(title=r.get('text'),company=company,location=loc,remote=r.get('workplaceType')=='remote' or match(r'\bremote\b',loc),url=r.get('hostedUrl'),date=None,description=desc,salary='',source='Lever',active_board=True)
 def ashby(board,company):
@@ -68,9 +68,9 @@ def classify(j,now):
     eu=match(r'\b(portugal|lisbon|porto|ireland|dublin|malta|greece|athens|netherlands|amsterdam|germany|berlin|france|paris|poland|warsaw|czechia|prague|italy|milan|romania|bucharest|bulgaria|sofia|croatia|belgium|brussels|austria|vienna|denmark|sweden|finland|luxembourg|cyprus|estonia|latvia|lithuania|hungary|budapest|slovakia|slovenia)\b',loc)
     remote=bool(j.get('remote'))
     restricted=match(r'\b(uk only|us only|usa only|germany only|france only|poland only|portugal only|united states only|must be based in (the )?(uk|united kingdom|united states|germany|france|poland|portugal))\b',loc+' '+desc)
-    if local: geo='Asturias'
-    elif remote and (spain or broad) and not restricted: geo='Remote – Spain/EU'
-    elif spain: geo='Spain – relocation'
+    if remote and (local or spain or broad) and not restricted: geo='Remote – Spain/EU'
+    elif local: geo='Asturias'
+    elif spain and not restricted: geo='Spain – relocation'
     elif eu and (remote or match(r'\b(spanish|español|portuguese|português|relocation)\b',t+' '+desc)): geo='EU – relocation'
     else:return
     d=date(j['date'])
@@ -87,6 +87,7 @@ def classify(j,now):
     if cat=='QA':gaps.insert(0,'Formal commercial QA experience not established')
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
     if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=9
+    if match(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc): return
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
