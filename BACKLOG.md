@@ -35,3 +35,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 
 ## Vacancy card UI verification
 - [ ] Verify best-fit company preview, expansion/collapse, hidden new counts, filters, decision persistence and mobile layout after deployment. Automated regression assertions added; local execution not confirmed.
+
+## Unified card layout verification
+- [ ] Verify company frame and named footer, expanded rows, independent location and vertical status order across all vacancy views and mobile widths; CI pending.

@@ -48,6 +48,15 @@ def main():
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
                 assert page.locator("#jobs .new-status").inner_text()=="New"
+                assert page.locator("#jobs .vacancy-company strong").inner_text()=="Example Co"
+                assert page.locator("#jobs .vacancy-location").inner_text()=="Spain"
+                assert page.locator("#jobs .metadata").get_by_text("Spain",exact=True).count()==0
+                assert page.locator("#jobs .title-row .workplace-badge").count()==0
+                assert page.locator("#jobs .vacancy-statuses").evaluate("(e) => getComputedStyle(e).flexDirection")=="column"
+                assert page.evaluate("""() => {
+                    const h=jobHeader({company:'Test',title:'Long vacancy title',location:'Madrid',workplace:'Hybrid',work_model:'B2B / contractor',relocation:'required',relocation_region:'Spain'});
+                    return [...h.querySelectorAll('.vacancy-statuses .workplace-badge')].map(e=>e.textContent);
+                }""")==["Work format: Hybrid","Need relocation in Spain","B2B / contractor"]
                 track=page.locator("#jobs .career-track")
                 assert track.locator(".meta").inner_text()=="Career track:"
                 assert track.locator("strong").inner_text()=="Support"
@@ -62,7 +71,10 @@ def main():
                 group=page.locator("#groupTest")
                 assert group.locator(".test-card").all_inner_texts()==["Best"]
                 more=group.locator(".company-more")
-                assert "Show 2 more vacancies" in more.inner_text() and "2 new" in more.inner_text()
+                assert "Show 2 more vacancies at Test" in more.inner_text() and "2 new" in more.inner_text()
+                assert group.locator(".company-preview .company-preview-name").inner_text()=="Test"
+                assert group.locator(".company-preview > .company-preview-footer .company-more").count()==1
+                assert group.locator(".company-preview > .company-extra").count()==1
                 more.click()
                 assert group.locator(".test-card").all_inner_texts()==["Best","Middle","Lower"]
                 assert more.get_attribute("aria-expanded")=="true"
@@ -93,6 +105,7 @@ def main():
                 assert missing.get_by_text("No description is available",exact=False).is_visible()
                 missing.locator("summary").click()
                 assert page.locator("#auditList .workplace-badge.hybrid").inner_text()=="Work format: Hybrid"
+                assert page.locator("#auditList .vacancy-location").inner_text()=="Ireland"
                 assert page.locator("#auditList .workplace-badge.relocate").inner_text()=="Need relocation"
                 page.locator("#auditWorkplace").select_option("On-site")
                 assert page.locator("#auditList .empty").is_visible()

@@ -53,3 +53,6 @@ A reported Tecnoempleo listing, La Casa del PC — Tecnico de soporte, had score
 
 ## Vacancy card clarity (2026-12-12)
 Matched company groups show the highest Estimated fit first and disclose remaining vacancies in descending score order, with hidden fresh count. Audit grouping retains its existing priority behavior. Card labels distinguish work format, career track, detected keywords and latest-search New status. Scoring and collection are unchanged. Browser and deployment verification pending.
+
+## Unified vacancy layout (2026-12-12)
+Shared job header across matched, audit and tracker views: company first, New above title, separate location, vertical work format/relocation/contract statuses, CV and date metadata. Company groups have one enclosing card with company identity, additional vacancies and named expand/collapse footer. Matched groups use descending fit; audit retains existing priority order and bounded lazy batches. UI-only change; verification pending.

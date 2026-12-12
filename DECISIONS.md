@@ -44,3 +44,6 @@ Reject explicitly hardware/physical-equipment and infrastructure administration 
 
 ## D11 — Vacancy card presentation
 Show the highest-fit matched vacancy per company by default; disclose the remaining filtered vacancies with count and hidden fresh count. Keep review/rejected grouping unchanged. Label work format explicitly, separate career track from detected keywords and place New above the title. New means discovered in the latest search, not necessarily newly published. Do not change scoring.
+
+## D12 — Unified company and vacancy layout
+Use a common company heading for grouped cards, separate location below title, vertical status tags in consistent order and separate New status above title. Expand additional vacancies inside the same company frame; identify the company in the toggle. Apply header across all vacancy views and group frame across grouped matched/review/rejected views; preserve audit ordering and lazy batches, filters, scores and decisions.
