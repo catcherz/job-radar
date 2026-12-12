@@ -1,6 +1,13 @@
 name: Refresh and publish job radar
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'collect.py'
+      - 'test_collect.py'
+      - 'site/index.html'
+      - '.github/workflows/daily.yml'
   schedule:
     - cron: '17 8 * * *'
 permissions:
@@ -21,6 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test matching rules
+        run: python -m unittest -v test_collect
       - run: python collect.py
       - name: Save search history
         run: |
