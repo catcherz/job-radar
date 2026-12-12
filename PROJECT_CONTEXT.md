@@ -50,3 +50,6 @@ See [DECISIONS.md](DECISIONS.md) for rule rationale and [BACKLOG.md](BACKLOG.md)
 
 ## Subsequent screening change (2026-12-12)
 A reported Tecnoempleo listing, La Casa del PC — Tecnico de soporte, had score 77 in the existing snapshot despite infrastructure-focused qualifications (ASIR, servers, networks and hardware). Added `Hardware / infrastructure mismatch` screening for explicit hardware/infrastructure roles and generic support roles with strong contextual evidence. Keep incidental hardware/ASIR mentions and software/product support eligible. See D10 and backlog; production verification pending.
+
+## Vacancy card clarity (2026-12-12)
+Matched company groups show the highest Estimated fit first and disclose remaining vacancies in descending score order, with hidden fresh count. Audit grouping retains its existing priority behavior. Card labels distinguish work format, career track, detected keywords and latest-search New status. Scoring and collection are unchanged. Browser and deployment verification pending.

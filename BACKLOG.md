@@ -32,3 +32,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify La Casa del PC — Tecnico de soporte moves from Matched Jobs to Rejected with Hardware / infrastructure mismatch after a code deployment, without a new search.
 - [ ] Verify incidental hardware knowledge, ASIR alone, application/product support and software-oriented logistics support remain eligible for ordinary screening.
 - [ ] Review other infrastructure-heavy generic HelpDesk listings for false negatives and false positives; tune using real examples, not blanket keyword rejection.
+
+## Vacancy card UI verification
+- [ ] Verify best-fit company preview, expansion/collapse, hidden new counts, filters, decision persistence and mobile layout after deployment. Automated regression assertions added; local execution not confirmed.

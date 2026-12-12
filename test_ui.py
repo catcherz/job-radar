@@ -47,6 +47,26 @@ def main():
                 ]""")
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
+                assert page.locator("#jobs .new-status").inner_text()=="New"
+                assert page.locator("#jobs .career-track").inner_text()=="Career track:\\nSupport" or page.locator("#jobs .career-track").inner_text()=="Career track: Support"
+                assert page.locator("#jobs .keyword-heading").get_by_text("Detected keywords").is_visible()
+                assert page.locator("#jobs .tags").inner_text()=="Jira"
+                page.evaluate("""() => {
+                    const root=document.createElement('div');root.id='groupTest';document.body.append(root);
+                    mountGroup(root,{key:'test-group',name:'Test',rows:[
+                      {title:'Lower',score:70,fresh:true},{title:'Best',score:95},{title:'Middle',score:85,fresh:true}
+                    ]},'matched',j=>el('article',j.title,'test-card'));
+                }""")
+                group=page.locator("#groupTest")
+                assert group.locator(".test-card").all_inner_texts()==["Best"]
+                more=group.locator(".company-more")
+                assert "Show 2 more vacancies" in more.inner_text() and "2 new" in more.inner_text()
+                more.click()
+                assert group.locator(".test-card").all_inner_texts()==["Best","Middle","Lower"]
+                assert more.get_attribute("aria-expanded")=="true"
+                more.click()
+                assert not group.locator(".company-extra").is_visible()
+                page.evaluate("document.getElementById('groupTest').remove()")
                 description=page.locator("#jobs .job-description")
                 assert not description.get_attribute("open")
                 description.locator("summary").click()
@@ -54,7 +74,7 @@ def main():
                 assert description.locator("img").count()==0
                 description.locator("summary").click()
                 assert not page.locator("#jobs").get_by_text("Date not available").count()
-                assert page.locator("#jobs .workplace-badge.remote").inner_text()=="Remote"
+                assert page.locator("#jobs .workplace-badge.remote").inner_text()=="Work format: Remote"
                 page.locator("#workplace").select_option("Hybrid")
                 assert page.locator("#jobs .empty").is_visible()
                 page.locator("#workplace").select_option("Remote")
@@ -70,7 +90,7 @@ def main():
                 missing.locator("summary").click()
                 assert missing.get_by_text("No description is available",exact=False).is_visible()
                 missing.locator("summary").click()
-                assert page.locator("#auditList .workplace-badge.hybrid").inner_text()=="Hybrid"
+                assert page.locator("#auditList .workplace-badge.hybrid").inner_text()=="Work format: Hybrid"
                 assert page.locator("#auditList .workplace-badge.relocate").inner_text()=="Need relocation"
                 page.locator("#auditWorkplace").select_option("On-site")
                 assert page.locator("#auditList .empty").is_visible()
@@ -80,7 +100,7 @@ def main():
                 page.locator("#tabRejected").click()
                 assert page.locator("#auditList .callout.neutral").is_visible()
                 assert page.locator("#auditList .score").count()==0
-                assert page.locator("#auditList .workplace-badge.unknown").inner_text()=="Not specified"
+                assert page.locator("#auditList .workplace-badge.unknown").inner_text()=="Work format: Not specified"
                 page.locator("#tabApplications").click()
                 assert page.locator("#trackerConsiderCount").inner_text()=="1"
                 page.locator("#trackerApplied").click()
