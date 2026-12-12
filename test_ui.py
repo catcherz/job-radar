@@ -39,6 +39,13 @@ def main():
                     {company:'Same Co',title:'Contract',score:75,work_model:'B2B / contractor',relocation:'not_required',relocation_region:'Spain'}
                 ])[0].rows.map(j=>j.title)""")
                 assert order==['Contract','Local','Madrid','Foreign'],order
+                labels=page.evaluate("""() => [
+                    relocationLabel({relocation:'required',relocation_region:'Spain'}),
+                    relocationLabel({relocation:'required',relocation_region:'EU'}),
+                    relocationLabel({relocation:'possible',relocation_region:'Spain'}),
+                    relocationLabel({relocation:'not_required',relocation_region:'Spain'})
+                ]""")
+                assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
                 assert not page.locator("#jobs").get_by_text("Date not available").count()
                 assert page.locator("#jobs .workplace-badge.remote").inner_text()=="Remote"
