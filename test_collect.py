@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -192,5 +192,36 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(indexed_date('Hace 2 días',NOW),'2026-12-10T00:00:00+00:00')
         self.assertEqual(indexed_date('Hace 1 mes',NOW),'2026-11-12T00:00:00+00:00')
         self.assertEqual(indexed_date('Ayer',NOW),'2026-12-11T00:00:00+00:00')
+
+    def test_customer_support_search_priority(self):
+        for offset in range(10):
+            queries=[q for q,location in search_queries(NOW.date()+dt.timedelta(days=offset))]
+            self.assertEqual(len(queries),6)
+            self.assertEqual(len(set(queries)),6)
+            self.assertEqual(sum(q.startswith('atención al cliente') for q in queries),3)
+            self.assertIn('soporte técnico Asturias',queries)
+        self.assertNotEqual(search_queries(NOW.date())[-1],search_queries(NOW.date()+dt.timedelta(days=1))[-1])
+
+    def test_spanish_customer_support_titles(self):
+        for title in ['Teleoperador Atención al Cliente','Teleoperadora','Agente de servicio al cliente','Gestora de clientes','Auxiliar Administrativo/a de Atención al Cliente']:
+            with self.subTest(title=title):
+                result=classify(job(title=title,description=''),NOW)
+                self.assertIsNotNone(result)
+                self.assertEqual(result['category'],'Support')
+                self.assertEqual(result['cv'],'Support ES')
+                self.assertFalse(result['needs_review'])
+
+    def test_customer_support_prioritized_over_technical(self):
+        customer=classify(job(title='Customer Support Agent',description=''),NOW)
+        technical=classify(job(title='Technical Support Specialist',description=''),NOW)
+        self.assertGreater(customer['score'],technical['score'])
+
+    def test_service_desk_compound_title(self):
+        self.assertEqual(classify(job(title='Técnico de ServiceDesk N1'),NOW)['category'],'Support')
+
+    def test_outbound_sales_not_customer_support(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Teleoperador de televenta'),NOW,rows))
+        self.assertFalse(rows[0]['review'])
 
 if __name__=='__main__': unittest.main()

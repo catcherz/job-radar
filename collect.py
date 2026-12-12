@@ -45,14 +45,20 @@ def ashby(board,company):
         if r.get('isListed') is False: continue
         loc='; '.join(dict.fromkeys([r.get('location') or '',*[x.get('location','') for x in r.get('secondaryLocations',[]) if isinstance(x,dict)]]))
         yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True)
-SEARCH_QUERIES = [
-    ('soporte técnico', 'Spain'),
-    ('atención al cliente teletrabajo', 'Spain'),
-    ('tester QA junior', 'Spain'),
-    ('programador Java junior', 'Spain'),
-    ('soporte técnico Asturias', 'Spain'),
-    ('soporte técnico teletrabajo', 'Spain'),
-]
+def search_queries(day):
+    """Six requests per run; prioritize customer support and keep secondary tracks."""
+    n=day.toordinal()
+    language_queries=('atención al cliente inglés','atención al cliente portugués')
+    technical_queries=('help desk','service desk','soporte informático','soporte técnico teletrabajo','soporte técnico')
+    secondary_queries=('tester QA junior','programador Java junior')
+    return [(q,'Spain') for q in (
+        'atención al cliente teletrabajo',
+        'atención al cliente',
+        language_queries[n%len(language_queries)],
+        'soporte técnico Asturias',
+        technical_queries[n%len(technical_queries)],
+        secondary_queries[n%len(secondary_queries)],
+    )]
 def job_portal(url):
     host=(urlparse(url).hostname or '').lower()
     for domain,label in [('linkedin.com','LinkedIn'),('indeed.com','Indeed'),('infojobs.net','InfoJobs')]:
@@ -96,7 +102,8 @@ def indexed_jobs():
     if not key: return
     now=dt.datetime.now(UTC)
     completed=0
-    for query,location in SEARCH_QUERIES:
+    queries=search_queries(now.date())
+    for query,location in queries:
         print(f'Google Jobs query: {query!r}',flush=True)
         try:
             response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','google_domain':'google.es','location':location,'api_key':key}))
@@ -127,11 +134,11 @@ def indexed_jobs():
                 print(f'Google Jobs: no usable application URL for {plain(r.get("title"))!r}',flush=True)
                 continue
             loc=plain(r.get('location'))
-            remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|en remoto)\b',loc+' '+plain(r.get('title')))
+            remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|remot[oa])\b',loc+' '+plain(r.get('title')))
             # Never infer Spain eligibility from the query itself.
             yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],indexed=True)
     if not completed: raise RuntimeError('No Google Jobs requests succeeded')
-    print(f'Google Jobs queries completed: {completed}/{len(SEARCH_QUERIES)}')
+    print(f'Google Jobs queries completed: {completed}/{len(queries)}')
 def source_list():
     yield 'Remotive',remotive
     yield 'Arbeitnow',arbeitnow
@@ -205,7 +212,9 @@ def classify(j,now,rejected=None,feed=None):
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
     if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',68
-    elif match(r'\b(technical support|it support|help\s?desk|service desk|customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|game master|customer success (?:associate|specialist|representative)|game support|product support|application support|support engineer|support specialist|support agent|soporte|atenci[oó]n al cliente)\b',t): cat,base='Support',74
+    elif match(r'\b(customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|customer success (?:associate|specialist|representative)|atenci[oó]n al cliente|servicio al cliente|servicio de atenci[oó]n|soporte al cliente|teleoperador(?:a|es|as)?|agente de atenci[oó]n|operador(?:a)? de atenci[oó]n|gestor(?:a)? de clientes|asesor(?:a)? de atenci[oó]n|customer service advisor|customer advisor)\b',t):
+        cat,base='Support',82
+    elif match(r'\b(technical support|it support|help\s?desk|service\s?desk|game master|game support|product support|application support|support engineer|support specialist|support agent|soporte|t[eé]cnico inform[aá]tico|t[eé]cnico de sistemas|support analyst|support technician|it technician)\b',t): cat,base='Support',74
     elif match(r'\b(full[ -]?stack|front[ -]?end|wordpress|embedded|firmware|devops|site reliability|data engineer|machine learning engineer|mobile developer|android developer|ios developer)\b',t):
         return reject('Developer specialization','Development specialization outside the targeted junior Java/backend track',t)
     elif match(r'\b(java|backend|back[ -]?end|software develop\w*|software engineer\w*|developer|desarrollador\w*|programador\w*)\b',t):
@@ -220,6 +229,8 @@ def classify(j,now,rejected=None,feed=None):
     else:
         adjacent=match(r'\b(customer experience associate|customer experience advisor|customer service advisor|customer advisor|customer success consultant|support analyst|support technician|technical service (?:representative|agent|specialist)|it technician|application specialist|service desk technician|customer operations (?:associate|specialist)|t[eé]cnico inform[aá]tico|t[eé]cnico de sistemas|agente de atenci[oó]n)\b',t)
         return reject('Career track','Title does not match configured support, QA or junior developer patterns',t,review=adjacent)
+    if cat=='Support' and match(r'\b(?:televenta|venta telef[oó]nica|captaci[oó]n comercial|cold calling|outbound sales|sales development representative)\b',t):
+        return reject('Career track','Title indicates outbound sales rather than customer or technical support',t)
     qa_review=''
     if cat=='QA':
         qa_decision,qa_evidence=qa_experience(desc)
@@ -282,7 +293,7 @@ def classify(j,now,rejected=None,feed=None):
     if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=4
 
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
-    cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
+    cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
     return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and geo.startswith('Remote')) or score<60,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
 def main():

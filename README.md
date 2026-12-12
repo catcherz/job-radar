@@ -13,3 +13,6 @@ The optional Google Jobs search provider discovers public indexed links from the
 
 ## Search schedule and manual refresh
 Code pushes deploy the interface using the existing search snapshot; they do not call job APIs. Scheduled runs and authenticated manual workflow dispatches collect new vacancies. The dashboard's Start new search link opens the workflow page; a repository user with write access must select Run workflow. Refresh data reloads the published snapshot without spending search quota. Last search displays the search timestamp, not the deployment timestamp. Skill and language keyword signals in otherwise relevant vacancies are routed to human review; these are not definitive mandatory-requirement determinations.
+
+## Customer Support search priority
+The daily Google Jobs search uses six requests: three customer-service searches (remote, general, and rotating English/Portuguese terms), one Asturias technical-support search, one rotating technical-support query, and one alternating junior QA/Java query. Customer-facing support roles receive a higher baseline fit score than technical support. Other feeds still search all configured tracks every day. New Spanish query variants are experimental until actual results are checked.
