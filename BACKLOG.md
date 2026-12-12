@@ -59,3 +59,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify active queue, application tabs, company promotion and progress, bulk dismissal, exclusion/reset and multi-device sync. UI tests added; CI pending.
 
 - [ ] Verify status-transition fix with two saved notes, Dismiss/restore/Consider and subsequent application workflow. CI pending.
+
+- [ ] Verify Applied default, all four statistic shortcuts and confirmed legacy cleanup across devices; CI pending.

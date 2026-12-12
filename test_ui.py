@@ -54,6 +54,19 @@ def main():
                 ]""")
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
+                page.locator("#statNew").click()
+                assert page.locator("#fresh").is_checked()
+                assert page.locator("#jobs .job").is_visible()
+                page.locator("#statStrong").click()
+                assert page.locator("#strongOnly").is_checked()
+                assert not page.locator("#fresh").is_checked()
+                page.locator("#statMatches").click()
+                assert not page.locator("#strongOnly").is_checked()
+                page.locator("#statApplied").click()
+                assert page.locator("#applicationsPanel").is_visible()
+                assert page.locator("#trackerApplied").get_attribute("aria-pressed")=="true"
+                assert page.locator(".tracker-summary button").first.get_attribute("id")=="trackerApplied"
+                page.locator("#tabMatched").click()
                 assert page.locator("#cloudOpen").inner_text()=="Sign in"
                 note=page.locator("#jobs .vacancy-note")
                 note.locator("summary").click()
@@ -179,6 +192,7 @@ def main():
                 assert page.locator("#auditList .workplace-badge.unknown").inner_text()=="Work format: Not specified"
                 page.locator("#tabApplications").click()
                 assert page.locator("#trackerConsiderCount").inner_text()=="1"
+                assert page.locator("#trackerApplied").get_attribute("aria-pressed")=="true"
                 page.locator("#trackerApplied").click()
                 date=page.locator("#trackerResults input[type=date]")
                 date.fill("2025-12-01")
@@ -193,6 +207,18 @@ def main():
                 assert page.locator("#trackerAppliedCount").inner_text()=="1"
                 page.locator("#tabSettings").click()
                 assert page.locator("#settingsPanel").is_visible()
+                page.evaluate("""() => {
+                    const j=data.jobs[0],k=decisionKey(j);
+                    decisions[k].notes=[...noteEntries(decisions[k]),{id:'legacy',text:'Old note',author:'Unknown author (legacy note)',authorId:'',createdAt:'',updatedAt:''}];
+                    persist();refreshView();
+                }""")
+                assert page.locator("#legacyCount").inner_text()=="1 legacy note"
+                page.locator("#clearLegacyNotes").click()
+                page.locator("#confirmDialog button[value=confirm]").click()
+                page.wait_for_function("document.getElementById('legacyCount').textContent === '0 legacy notes'")
+                assert page.evaluate("noteEntries(decisions[decisionKey(data.jobs[0])]).length")==2
+                assert page.evaluate("decisionFor(data.jobs[0])")=="consider"
+                assert page.evaluate("dismissEvents(decisions[decisionKey(data.jobs[0])]).length")==1
                 page.locator("#settingsGroup").click()
                 assert page.locator("#groupCompanies").is_checked()==page.locator("#settingsGroup").is_checked()
                 for width in (1440,820,390,360):

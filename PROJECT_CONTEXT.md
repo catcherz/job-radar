@@ -74,3 +74,6 @@ Applied/dismissed entries leave recommendations; saved/considered stay. Separate
 
 ## Status transition fix
 Build replacement decision records before deleting old ones, preserve the existing record key, and ignore stale aliases in lookups. Covers note-only to dismissed/considered/applied and avoids losing note content during a failed transition. Browser regression verification pending.
+
+## Application default, dashboard shortcuts and legacy cleanup
+Applied is first and default when opening My Applications. Dashboard stat tiles are buttons: all active, new, strong (80+), applied; matching shortcuts reset other filters. Legacy notes (id legacy, no author) can be deleted individually or in Settings with confirmation; cleanup only affects the active local/shared workspace, retaining authored notes and decisions. No SQL change. Verification pending.

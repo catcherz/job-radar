@@ -62,3 +62,6 @@ Keep legacy notes without invented authorship; attribute new notes to the signed
 
 ## D17 — Workflow and dismissal feedback
 Manual dismissal is distinct from algorithm rejection. Hide processed vacancies from active matched/review queues, not other vacancies at the same employer. Show company progress, offer bulk dismiss and reversible workspace company exclusion (does not change collection). Store optional reason/comment with unique dismissal event; record in separate RLS-protected SQL table via trigger after workspace update. Undo/restore does not erase feedback history. Existing dismissals have no invented reason.
+
+## D18 — Dashboard navigation and legacy cleanup
+Default application view is Applied, first in tab order. Make stat cards keyboard-accessible shortcuts with matching counts/filter presets. Allow explicit deletion of old unauthored legacy notes, without deleting authored notes, statuses, work overrides or dismissal events. Cleanup is opt-in and syncs using existing workspace data model.
