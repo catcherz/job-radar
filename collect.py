@@ -121,26 +121,58 @@ def source_list():
     for board,company in [('wetravel','WeTravel'),('roompricegenie','RoomPriceGenie'),('ashby','Ashby'),('nivoda','Nivoda'),('labhouse','LABHOUSE'),('camunda','Camunda')]:
         yield company,lambda b=board,c=company:ashby(b,c)
 def qa_experience(description):
-    """Return reject/review/entry and evidence; only explicit entry-level eligibility matches."""
+    """Distinguish professional QA experience from transferable experience."""
     desc=plain(description)
-    number=r'\d+(?:[.,]\d+)?|zero|one|two|three|four|five|six|un[oa]?|dos|tres|cuatro|cinco|seis'
+    number=r'\d+(?:[.,]\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez'
     unit=r'years?|yrs?\.?|months?|mos?\.?|a[nñ]os?|mes(?:es)?'
-    pattern=rf'(?<![\w.,])(?P<lower>{number})\s*(?:\+|[-–—]\s*(?:{number})|\s+(?:to|a)\s+(?:{number}))?\s*[- ]?\s*(?P<unit>{unit})\b'
-    words={'zero':0,'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'un':1,'uno':1,'una':1,'dos':2,'tres':3,'cuatro':4,'cinco':5,'seis':6}
+    duration=rf'(?<![\w.,])(?P<lower>{number})\s*(?:\+|[-–—]\s*(?:{number})|\s+(?:to|a)\s+(?:{number}))?\s*[- ]?\s*(?P<unit>{unit})\b'
+    qa=r'(?:qa(?: engineer| analyst| tester| specialist)?|quality assurance|(?:software |manual |functional |game |api |automated |regression |automation )?testing|test automation|(?:software |game |manual )?tester|test engineer|test analyst|pruebas(?: de software)?|aseguramiento de (?:la )?calidad)\b'
+    other=r'(?:customer (?:support|service)|technical support|it support|help desk|service desk|sales|information technology|it|tech(?:nology)?|software development|customer-facing|atenci[oó]n al cliente|soporte(?: t[eé]cnico)?|inform[aá]tica|tecnolog[ií]a|ventas)\b'
+    qualifier=r'(?:(?:professional|commercial|hands-on|practical|relevant|prior|previous|work|laboral|profesional|comercial)\s+)*'
+    exp=rf'{qualifier}(?:experience|experiencia)\b'
+    optional=r'\b(?:preferred|desirable|nice to have|a plus|an advantage|not required|not essential|optional|deseable|valorable|no imprescindible|no obligatorio|no se requiere)\b'
+    words=dict(zip('zero one two three four five six seven eight nine ten'.split(),range(11)))
+    words.update({'un':1,'uno':1,'una':1,'dos':2,'tres':3,'cuatro':4,'cinco':5,'seis':6,'siete':7,'ocho':8,'nueve':9,'diez':10})
     signals=[]
-    for m in re.finditer(pattern,desc,re.I):
-        # Limit the context to the surrounding clause so unrelated benefits or requirements do not count.
-        left=re.split(r'[.;!?•]\s*',desc[max(0,m.start()-105):m.start()])[-1]
-        right=re.split(r'[.;!?•]\s*',desc[m.end():m.end()+115])[0]
+    transferable=False
+    for m in re.finditer(duration,desc,re.I):
+        left=re.split(r'[;!?•]|\.(?!\d)',desc[max(0,m.start()-110):m.start()])[-1]
+        right=re.split(r'[;!?•]|\.(?!\d)',desc[m.end():m.end()+130])[0]
+        right=re.split(r',\s*(?=(?:at least|minimum|at most|more than|over|m[ií]nimo|al menos|\d)\b)|\s+(?:and|y)\s+(?=(?:at least|minimum|m[ií]nimo|\d)\b)',right,1,flags=re.I)[0]
         context=left+m.group(0)+right
-        if not match(r'\b(experience|experiencia|testing|tester|quality assurance|qa|test automation|pruebas)\b',context):continue
-        if match(r'\b(?:company|founded|established|operating|anniversary|vacation|holiday|leave|warranty|contrato|contract duration|internship duration)\b',context) and not match(r'\b(?:experience|experiencia)\b',left[-40:] + ' '+right[:45]):continue
-        # A clearly different experience domain should not be confused with formal QA experience.
-        if match(r'^\s*(?:of\s+|de\s+)?(?:(?:professional|commercial)\s+)?(?:experience|experiencia)\s+(?:in\s+|with\s+|en\s+|de\s+)?(?:customer (?:service|support)|technical support|help desk|sales|atenci[oó]n al cliente|soporte t[eé]cnico)\b',right):continue
+        after=r'^\s*(?:(?:of|de)\s+)?'
+        role=r'(?:(?:a|an|un|una)\s+)?'
+        link=r'(?:(?:in|as|with|en|de|como)\s+)?'
+        tail=r'\s*(?:(?:of|de|minimum|at least|m[ií]nimo|al menos|more than|over|m[aá]s de)\s*|:\s*)*$'
+        qa_after=match(rf'{after}{qualifier}(?:{qa}(?:\s+{exp})?|{exp}\s+{qualifier}{link}{role}{qa}|(?:as|como)\s+{role}{qa})',right)
+        qa_before=match(rf'{qa}\s+{exp}{tail}|{exp}\s+{qualifier}{link}{role}{qa}{tail}',left)
+        other_after=match(rf'{after}(?:{exp}\s+{qualifier}{link})?{role}{other}',right)
+        other_before=match(rf'{other}\s+{exp}{tail}|{exp}\s+{qualifier}{link}{role}{other}{tail}',left)
+        alternative=match(rf'{after}{qualifier}{qa}\s+(?:or|o)\s+{other}|{after}{exp}\s+{link}{qa}\s+(?:or|o)\s+{other}',right)
+        if other_after or other_before or alternative:
+            transferable=True
+            continue
         token=m.group('lower').lower()
         n=words[token] if token in words else float(token.replace(',','.'))
         months=n if match(r'^(?:mo|mes)',m.group('unit')) else n*12
-        if match(r'(?:more than|over|m[aá]s de|superior a)\s*
+        if match(r'(?:more than|over|m[aá]s de|superior a)\s*$',left):months+=0.01
+        if not (qa_after or qa_before):
+            if months>0 and (match(rf'{after}{exp}',right) or match(rf'{exp}{tail}',left)):
+                if match(r'\b(?:overall|total|general|professional|work|any field|any industry|laboral|profesional|cualquier sector)\b',left[-45:]+' '+right[:75]):
+                    transferable=True
+                else:signals.append('Experience domain unclear: '+plain(context)[:180])
+            continue
+        evidence=plain(context)[:220]
+        if months>12 and not match(optional,context):return 'reject',evidence
+        if months>0:signals.append(evidence)
+    explicit_entry=match(r'\b(?:no (?:prior |previous |professional |commercial |work |qa |testing )*experience (?:is )?(?:required|necessary|needed)|no experience|without (?:prior |previous |professional |commercial )*experience|zero experience|0\s*(?:[-–]\s*\d+\s*)?(?:years?|months?)\s+(?:of\s+)?experience|fresh graduates (?:are )?welcome|graduates with no experience|sin experiencia|no se requiere experiencia|no es necesaria experiencia|no hace falta experiencia|experiencia no (?:requerida|necesaria|imprescindible)|se aceptan candidatos sin experiencia)\b',desc)
+    optional_qa=match(rf'{qa}\s+(?:experience|experiencia)\s+(?:is\s+)?(?:a plus|preferred|desirable|optional|not required|not essential)|(?:experience|experiencia)\s+(?:in|en|de)\s+{qa}\s+(?:is\s+)?(?:a plus|preferred|desirable|optional|not required|deseable|valorable)',desc)
+    transferable=transferable or match(rf'\b(?:experience|experiencia)\s+(?:in|with|en|de)\s+{other}|\b(?:experience|experiencia)\s+(?:with|in|en|con)\s+(?:bug reporting|bug reproduction|defect reporting|jira)\b',desc)
+    if signals:return 'review',signals[0]
+    if explicit_entry or optional_qa or transferable:return 'entry','Entry-level or transferable experience accepted'
+    return 'review','No explicit confirmation that applicants without prior QA experience are accepted'
+
+def classify(j,now,rejected=None,feed=None):
     t=plain(j['title']); desc=plain(j['description']); loc=plain(j['location']); url=j.get('url') or ''
     def reject(code,reason,evidence='',review=False):
         if rejected is not None:
@@ -169,7 +201,7 @@ def qa_experience(description):
     if cat=='QA':
         qa_decision,qa_evidence=qa_experience(desc)
         if qa_decision=='reject':
-            return reject('QA experience requirement','Required experience exceeds one year',qa_evidence)
+            return reject('QA experience requirement','Required professional QA/testing experience exceeds one year',qa_evidence)
         if qa_decision=='review':qa_review=qa_evidence
     local=match(r'\b(oviedo|asturias|gij[oó]n|av[ií]l[eé]s)\b',loc)
     spain=match(r'\b(spain|españa|madrid|barcelona|valencia|m[aá]laga|sevilla|alicante|bilbao|zaragoza|granada|santander|vigo|galicia)\b',loc)
@@ -185,7 +217,7 @@ def qa_experience(description):
     d=date(j['date'])
     if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return reject('Posting age','Aggregator listing older than 21 days',d.isoformat())
     if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return reject('Not a specific opening','General application or talent pool',t)
-    if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return reject('Experience requirement','Description matches rule for 3+ years in development or automation',re.search(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc,re.I).group(0),review=True)
+    if cat!='QA' and match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return reject('Experience requirement','Description matches rule for 3+ years in development or automation',re.search(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc,re.I).group(0),review=True)
     terms={'Zendesk':'zendesk','Jira':'jira','Confluence':'confluence','Troubleshooting':'troubleshoot|diagnostic','Bug reproduction':'bug|defect|reproduc','Windows':'windows','CRM':'crm|salesforce|hubspot|dynamics 365|pipedrive','Gaming':'gaming|video games|player support','Spanish':'spanish|español','Portuguese':'portuguese|português','English':'english|inglés','Java (training)':r'\bjava\b','API (training)':'rest api|api testing','SQL (training)':r'\bsql\b'}
     skills=[k for k,p in terms.items() if match(p,t+' '+desc)]
     score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
@@ -246,138 +278,6 @@ def main():
                         requirement_gaps=j.get('review_gaps',[])
                         qa_gap=j.get('qa_review','')
                         j.update(source=name,code='QA experience verification' if qa_gap else 'Language verification' if requirement_gaps else 'Fit / eligibility uncertain',reason='Verify whether applicants without formal QA experience are eligible' if qa_gap else 'Potentially relevant role with language proficiency to verify' if requirement_gaps else 'Potentially relevant role; review eligibility or requirements before shortlisting',evidence='; '.join(([qa_gap] if qa_gap else [])+requirement_gaps) or j['gap'],review=True)
-                        rejected.append(j);continue
-                    matched+=1
-                    existing=results.setdefault(j['id'],j)
-                    links={x['name']:x for x in existing.get('portal_links',[])+j.get('portal_links',[])}
-                    existing['portal_links']=list(links.values())
-            counts={};review_reasons={}
-            for row in rejected[before:]:
-                target=review_reasons if row.get('review') else counts
-                target[row['code']]=target.get(row['code'],0)+1
-            review_count=sum(review_reasons.values());rejected_count=sum(counts.values())
-            statuses.append({'name':name,'status':f'{len(items)} fetched / {matched} matched / {review_count} review / {rejected_count} rejected','fetched':len(items),'matched':matched,'rejected':rejected_count,'review':review_count,'reasons':counts,'review_reasons':review_reasons})
-            print(f'{name}: {len(items)} fetched / {matched} matched')
-        except Exception as e:
-            print(name,type(e).__name__,file=sys.stderr);statuses.append({'name':name,'status':'unavailable'})
-    if not success: raise SystemExit('All feeds unavailable. Preserve existing published data.')
-    cutoff=(now-dt.timedelta(days=45)).isoformat()
-    seen={k:v for k,v in old.get('seen',{}).items() if v>=cutoff}
-    for j in results.values():j['fresh']=j['id'] not in seen;seen[j['id']]=now.isoformat()
-    jobs=sorted(results.values(),key=lambda j:(j['score'],j['date'] or ''),reverse=True)[:100]
-    data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
-    (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
-    state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
-    print(f'{len(jobs)} matched listings')
-if __name__=='__main__':main()
-,left):months+=0.01
-        optional=match(r'\b(?:preferred|desirable|nice to have|a plus|advantage|not required|not essential|optional|deseable|valorable|no imprescindible|no obligatorio|no se requiere)\b',context)
-        evidence=plain(context)[:220]
-        if months>12 and not optional:return 'reject',evidence
-        if months>0:signals.append(evidence)
-    explicit_entry=match(r'\b(?:no (?:prior |previous |professional |commercial |work |qa |testing )*experience (?:is )?(?:required|necessary|needed)|no experience|without (?:prior |previous |professional |commercial )*experience|zero experience|0\s*(?:[-–]\s*\d+\s*)?(?:years?|months?)\s+(?:of\s+)?experience|fresh graduates (?:are )?welcome|graduates with no experience|sin experiencia|no se requiere experiencia|no es necesaria experiencia|no hace falta experiencia|experiencia no (?:requerida|necesaria|imprescindible)|se aceptan candidatos sin experiencia)\b',desc)
-    if explicit_entry and not signals:return 'entry','Explicitly accepts applicants without prior experience'
-    if signals:return 'review',signals[0]
-    return 'review','No explicit confirmation that applicants without prior QA experience are accepted'
-
-def classify(j,now,rejected=None,feed=None):
-    t=plain(j['title']); desc=plain(j['description']); loc=plain(j['location']); url=j.get('url') or ''
-    def reject(code,reason,evidence='',review=False):
-        if rejected is not None:
-            d=date(j.get('date'))
-            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review))
-        return None
-    if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
-    if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
-    if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',68
-    elif match(r'\b(technical support|it support|help\s?desk|service desk|customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|game master|customer success (?:associate|specialist|representative)|game support|product support|application support|support engineer|support specialist|support agent|soporte|atenci[oó]n al cliente)\b',t): cat,base='Support',74
-    elif match(r'\b(full[ -]?stack|front[ -]?end|wordpress|embedded|firmware|devops|site reliability|data engineer|machine learning engineer|mobile developer|android developer|ios developer)\b',t):
-        return reject('Developer specialization','Development specialization outside the targeted junior Java/backend track',t)
-    elif match(r'\b(java|backend|back[ -]?end|software develop\w*|software engineer\w*|developer|desarrollador\w*|programador\w*)\b',t):
-        entry=match(r'\b(junior|jr\.?|trainee|intern(?:ship)?|graduate|entry[ -]?level|becari[oa]|pr[aá]cticas|aprendiz)\b',t+' '+plain(j.get('level')))
-        if not entry:
-            return reject('Developer seniority','No junior, trainee, graduate or internship indicator in developer title or stated level',t+' '+plain(j.get('level')))
-        if not match(r'\b(java|backend|back[ -]?end)\b',t) and not match(r'\bjava\b',desc):
-            return reject('Developer specialization','Entry-level development role without an explicit Java or backend connection',t)
-        if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):
-            return reject('Experience requirement','Development role mentions 3+ years in commercial development or automation',t)
-        cat,base='Developer',50
-    else:
-        adjacent=match(r'\b(customer experience associate|customer experience advisor|customer service advisor|customer advisor|customer success consultant|support analyst|support technician|technical service (?:representative|agent|specialist)|it technician|application specialist|service desk technician|customer operations (?:associate|specialist)|t[eé]cnico inform[aá]tico|t[eé]cnico de sistemas|agente de atenci[oó]n)\b',t)
-        return reject('Career track','Title does not match configured support, QA or junior developer patterns',t,review=adjacent)
-    local=match(r'\b(oviedo|asturias|gij[oó]n|av[ií]l[eé]s)\b',loc)
-    spain=match(r'\b(spain|españa|madrid|barcelona|valencia|m[aá]laga|sevilla|alicante|bilbao|zaragoza|granada|santander|vigo|galicia)\b',loc)
-    broad=match(r'\b(europe|european union|eu|emea|worldwide|anywhere|global|european economic area|eea|western europe)\b',loc)
-    eu=match(r'\b(portugal|lisbon|porto|ireland|dublin|malta|greece|athens|netherlands|amsterdam|germany|berlin|france|paris|poland|warsaw|czechia|prague|italy|milan|romania|bucharest|bulgaria|sofia|croatia|belgium|brussels|austria|vienna|denmark|sweden|finland|luxembourg|cyprus|estonia|latvia|lithuania|hungary|budapest|slovakia|slovenia)\b',loc)
-    remote=bool(j.get('remote'))
-    restricted=match(r'\b(uk only|us only|usa only|germany only|france only|poland only|portugal only|united states only|must be based in (the )?(uk|united kingdom|united states|germany|france|poland|portugal))\b',loc+' '+desc)
-    if remote and (local or spain or broad) and not restricted: geo='Remote – Spain/EU'
-    elif local: geo='Asturias'
-    elif spain and not restricted: geo='Spain – relocation'
-    elif eu and (remote or match(r'\b(spanish|español|portuguese|português|relocation)\b',t+' '+desc)): geo='EU – relocation'
-    else:return reject('Location / eligibility','Location or work arrangement does not satisfy configured Spain/EU rules',loc+'; remote flag: '+str(remote),review=not restricted and (eu or not loc or (remote and not match(r'\b(united states|usa|canada|india|australia|united kingdom|uk|asia|latin america|brazil|mexico|philippines|africa)\b',loc))))
-    d=date(j['date'])
-    if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return reject('Posting age','Aggregator listing older than 21 days',d.isoformat())
-    if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return reject('Not a specific opening','General application or talent pool',t)
-    if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):return reject('Experience requirement','Description matches rule for 3+ years in development or automation',re.search(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc,re.I).group(0),review=True)
-    terms={'Zendesk':'zendesk','Jira':'jira','Confluence':'confluence','Troubleshooting':'troubleshoot|diagnostic','Bug reproduction':'bug|defect|reproduc','Windows':'windows','CRM':'crm|salesforce|hubspot|dynamics 365|pipedrive','Gaming':'gaming|video games|player support','Spanish':'spanish|español','Portuguese':'portuguese|português','English':'english|inglés','Java (training)':r'\bjava\b','API (training)':'rest api|api testing','SQL (training)':r'\bsql\b'}
-    skills=[k for k,p in terms.items() if match(p,t+' '+desc)]
-    score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
-    gaps=[]
-    review_gaps=[]
-    tool_gaps=[]
-    # These are signals for review, not proof of mandatory requirements.
-    # A language name on its own in the description can refer to an office or market.
-    languages=r'german|deutsch|alem[aá]n|french|fran[cç]ais|franc[eé]s|dutch|nederlands|neerland[eé]s|polish|polski|polaco|swedish|norwegian|danish|finnish|czech|greek|turkish|arabic|russian|japanese|korean|mandarin|chinese'
-    language_pattern=rf'\b(?:{languages})\s+(?:(?:language|language skills|language level)\s+)?(?:proficiency|skills|fluency|speaking|speaker|native|fluent|c1|c2|b1|b2|required|mandatory)\b|\b(?:fluent|fluency|native|proficiency|proficient|c1|c2|b1|b2|knowledge)\s+(?:in\s+|of\s+|level\s+)?(?:{languages})\b|\b(?:{languages})[- ]speaking\b'
-    lang_matches=[m.group(0) for m in re.finditer(language_pattern,t+' '+desc,re.I)]
-    lang_matches.extend(m.group(0) for m in re.finditer(rf'\b(?:{languages})\b',t,re.I))
-    lang_matches.extend(m.group(0) for m in re.finditer(r'\b(?:italian|italiano)\s+(?:b1|b2|c1|c2|fluent|native|proficiency)|\b(?:b1|b2|c1|c2|fluent|native)\s+(?:in\s+)?(?:italian|italiano)\b|\b(?:portuguese|portugu[eê]s)\s+(?:c1|c2|native)|\b(?:english|ingl[eé]s)\s+(?:c2|native)\b',t+' '+desc,re.I))
-    if lang_matches:
-        review_gaps.append('Language proficiency to verify: '+', '.join(dict.fromkeys(x.strip() for x in lang_matches))[:180])
-        score-=4
-    for name,p in [
-        ('Automation frameworks',r'\b(?:selenium|playwright|cypress|appium|robot framework|test automation|automated testing)\b'),
-        ('IT infrastructure / administration',r'\b(?:active directory|entra id|linux administration|windows server|intune|microsoft 365 administration|office 365 administration|azure administration|network administration|system administration|powershell|jamf|servicenow|itil|ccna)\b'),
-        ('Spring Boot / commercial Java framework experience',r'\b(?:spring boot|spring framework|hibernate|microservices)\b'),
-        ('Formal testing practices or tools',r'\b(?:regression testing|test cases|test plans|test case design|test execution|postman|test management|testrail|xray|zephyr|istqb)\b'),
-        ('Cloud / deployment tools',r'\b(?:aws|amazon web services|azure|google cloud|gcp|kubernetes|docker|terraform|ci/cd|jenkins)\b'),
-        ('Programming or scripting beyond confirmed practical level',r'\b(?:python|typescript|javascript|bash|c#|\.net|node\.js|react|angular|golang|ruby|php)\b'),
-        ('Data analysis or database tools',r'\b(?:advanced sql|sql server|postgresql|mysql|oracle database|database administration|power bi|tableau)\b'),
-        ('Other professional tools or qualifications',r'\b(?:sap|workday|intercom|freshdesk|freshservice|salesforce administration|comptia|security\+|iso 27001)\b'),
-    ]:
-        found=list(dict.fromkeys(m.group(0).lower() for m in re.finditer(p,desc,re.I)))
-        if found:
-            tool_gaps.append(name+' — '+', '.join(found))
-    # Tools are transferable and may only be mentioned, not required. Limit their total impact.
-    score-=min(4,len(tool_gaps))
-    gaps.extend(review_gaps)
-    gaps.extend(tool_gaps)
-    if cat=='Developer':gaps.insert(0,'Commercial development experience not established')
-    if cat=='QA':gaps.insert(0,'Formal commercial QA experience not established')
-    if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
-    if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
-    if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=4
-
-    reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
-    cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
-    key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(review_gaps) or (not spain and not local and geo.startswith('Remote')) or score<60,review_gaps=review_gaps,tool_gaps=tool_gaps)
-def main():
-    now=dt.datetime.now(UTC); state=ROOT/'state.json'
-    try:old=json.loads(state.read_text())
-    except (OSError,ValueError):old={}
-    results={};statuses=[];success=0;rejected=[]
-    if not os.environ.get('SERPAPI_KEY','').strip(): statuses.append({'name':'Google Jobs (LinkedIn / Indeed / InfoJobs)','status':'Not configured — SERPAPI_KEY required'})
-    for name,fn in source_list():
-        try:
-            items=list(fn());success+=1;matched=0;review_count=0;before=len(rejected)
-            for item in items:
-                j=classify(item,now,rejected,name)
-                if j:
-                    if j.pop('needs_review',False):
-                        requirement_gaps=j.get('review_gaps',[])
-                        j.update(source=name,code='Language verification' if requirement_gaps else 'Fit / eligibility uncertain',reason='Potentially relevant role with language proficiency to verify' if requirement_gaps else 'Potentially relevant role; review eligibility or requirements before shortlisting',evidence='; '.join(requirement_gaps) if requirement_gaps else j['gap'],review=True)
                         rejected.append(j);continue
                     matched+=1
                     existing=results.setdefault(j['id'],j)

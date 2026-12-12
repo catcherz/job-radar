@@ -157,4 +157,29 @@ class MatchingTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertFalse(result['needs_review'])
 
+    def test_qa_transferable_or_optional_experience(self):
+        for desc in ['2+ years of professional experience','3 years of experience in IT','Previous experience in Technical Support','Experience with bug reporting and Jira','QA experience is a plus','2 years of QA or technical support experience','3 years of experience in customer service']:
+            with self.subTest(desc=desc):
+                result=classify(job(title='QA Engineer',description=desc),NOW)
+                self.assertIsNotNone(result)
+                self.assertFalse(result['needs_review'])
+
+    def test_qa_ambiguous_duration_not_rejected(self):
+        result=classify(job(title='QA Engineer',description='2 years of experience required'),NOW)
+        self.assertIsNotNone(result)
+        self.assertTrue(result['needs_review'])
+
+    def test_qa_professional_experience_rejected(self):
+        for desc in ['2+ years of commercial QA experience required','3+ years as a QA Engineer','2+ years of test automation experience required','QA experience: minimum 2 years','3 years of professional experience as a software tester','2 años de experiencia profesional en pruebas de software']:
+            with self.subTest(desc=desc):
+                rows=[]
+                self.assertIsNone(classify(job(title='Junior QA Engineer',description=desc),NOW,rows))
+                self.assertEqual(rows[0]['code'],'QA experience requirement')
+                self.assertFalse(rows[0]['review'])
+
+    def test_qa_optional_automation_experience_not_rejected(self):
+        result=classify(job(title='QA Engineer',description='3 years of test automation experience preferred'),NOW)
+        self.assertIsNotNone(result)
+        self.assertTrue(result['needs_review'])
+
 if __name__=='__main__': unittest.main()
