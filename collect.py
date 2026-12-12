@@ -129,7 +129,7 @@ def classify(j,now,rejected=None,feed=None):
         return None
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
-    if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',65
+    if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',68
     elif match(r'\b(technical support|it support|help\s?desk|service desk|customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|game master|customer success (?:associate|specialist|representative)|game support|product support|application support|support engineer|support specialist|support agent|soporte|atenci[oó]n al cliente)\b',t): cat,base='Support',74
     elif match(r'\b(full[ -]?stack|front[ -]?end|wordpress|embedded|firmware|devops|site reliability|data engineer|machine learning engineer|mobile developer|android developer|ios developer)\b',t):
         return reject('Developer specialization','Development specialization outside the targeted junior Java/backend track',t)
@@ -165,6 +165,7 @@ def classify(j,now,rejected=None,feed=None):
     score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
     gaps=[]
     review_gaps=[]
+    tool_gaps=[]
     # These are signals for review, not proof of mandatory requirements.
     # A language name on its own in the description can refer to an office or market.
     languages=r'german|deutsch|alem[aá]n|french|fran[cç]ais|franc[eé]s|dutch|nederlands|neerland[eé]s|polish|polski|polaco|swedish|norwegian|danish|finnish|czech|greek|turkish|arabic|russian|japanese|korean|mandarin|chinese'
@@ -185,21 +186,23 @@ def classify(j,now,rejected=None,feed=None):
         ('Data analysis or database tools',r'\b(?:advanced sql|sql server|postgresql|mysql|oracle database|database administration|power bi|tableau)\b'),
         ('Other professional tools or qualifications',r'\b(?:sap|workday|intercom|freshdesk|freshservice|salesforce administration|comptia|security\+|iso 27001)\b'),
     ]:
-        found=re.search(p,desc,re.I)
+        found=list(dict.fromkeys(m.group(0).lower() for m in re.finditer(p,desc,re.I)))
         if found:
-            review_gaps.append(name+' — '+found.group(0))
-            score-=4
+            tool_gaps.append(name+' — '+', '.join(found))
+    # Tools are transferable and may only be mentioned, not required. Limit their total impact.
+    score-=min(4,len(tool_gaps))
     gaps.extend(review_gaps)
+    gaps.extend(tool_gaps)
     if cat=='Developer':gaps.insert(0,'Commercial development experience not established')
     if cat=='QA':gaps.insert(0,'Formal commercial QA experience not established')
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
     if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
-    if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=9
+    if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=4
 
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(review_gaps) or (not spain and not local and geo.startswith('Remote')) or score<65,review_gaps=review_gaps)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(review_gaps) or (not spain and not local and geo.startswith('Remote')) or score<60,review_gaps=review_gaps,tool_gaps=tool_gaps)
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
@@ -214,7 +217,7 @@ def main():
                 if j:
                     if j.pop('needs_review',False):
                         requirement_gaps=j.get('review_gaps',[])
-                        j.update(source=name,code='Skills / language verification' if requirement_gaps else 'Fit / eligibility uncertain',reason='Potentially relevant role with skills or language requirements to verify' if requirement_gaps else 'Potentially relevant role; review eligibility or requirements before shortlisting',evidence='; '.join(requirement_gaps) if requirement_gaps else j['gap'],review=True)
+                        j.update(source=name,code='Language verification' if requirement_gaps else 'Fit / eligibility uncertain',reason='Potentially relevant role with language proficiency to verify' if requirement_gaps else 'Potentially relevant role; review eligibility or requirements before shortlisting',evidence='; '.join(requirement_gaps) if requirement_gaps else j['gap'],review=True)
                         rejected.append(j);continue
                     matched+=1
                     existing=results.setdefault(j['id'],j)

@@ -33,12 +33,31 @@ class MatchingTests(unittest.TestCase):
     def test_language_in_title(self):
         result=classify(job(title='Technical Support Specialist - German'),NOW)
         self.assertTrue(result['needs_review'])
-    def test_skill_gap_review(self):
-        for desc in ['Experience with Active Directory','Spring Boot is a plus','Knowledge of Selenium','Familiarity with AWS']:
+    def test_tool_gaps_do_not_force_review(self):
+        for desc in ['Experience with Active Directory','Spring Boot is a plus','Knowledge of Selenium','Familiarity with AWS','Intercom','Postman and AWS']:
             with self.subTest(desc=desc):
                 result=classify(job(description=desc),NOW)
-                self.assertTrue(result['needs_review'])
-                self.assertTrue(result['review_gaps'])
+                self.assertFalse(result['needs_review'])
+                self.assertFalse(result['review_gaps'])
+                self.assertTrue(result['tool_gaps'])
+                self.assertGreaterEqual(result['score'],60)
+    def test_many_tools_have_capped_penalty(self):
+        baseline=classify(job(description=''),NOW)
+        result=classify(job(description='Active Directory, Selenium, Spring Boot, Postman, AWS, Python, advanced SQL, Intercom'),NOW)
+        self.assertGreaterEqual(result['score'],baseline['score']-4)
+        self.assertFalse(result['needs_review'])
+    def test_language_still_reviewed_with_tools(self):
+        result=classify(job(description='German language proficiency and Intercom'),NOW)
+        self.assertTrue(result['needs_review'])
+        self.assertTrue(result['tool_gaps'])
+    def test_qa_with_tools_retained(self):
+        result=classify(job(title='Junior QA Tester',description='Postman and Selenium',location='Madrid, Spain',remote=False),NOW)
+        self.assertGreaterEqual(result['score'],60)
+        self.assertFalse(result['needs_review'])
+    def test_relocation_support_with_tools_retained(self):
+        result=classify(job(title='Product Support Engineer',description='Spanish, Postman and AWS',location='Budapest, Hungary',remote=False),NOW)
+        self.assertGreaterEqual(result['score'],60)
+        self.assertFalse(result['needs_review'])
     def test_confirmed_skills_not_reviewed(self):
         result=classify(job(description='English, Spanish, Portuguese; Zendesk, Jira, Confluence and troubleshooting'),NOW)
         self.assertFalse(result['needs_review'])
