@@ -545,9 +545,13 @@ def apply_snapshot_quality(data):
         decision=apply_quality_gate(row)
         if decision:
             code,reason,evidence,needs_review=decision
-            if was_review and row.get('code')!=code and needs_review:
-                # Keep the original eligibility/skill concern alongside availability.
-                evidence='; '.join(x for x in [evidence,row.get('code'),row.get('evidence')] if x)
+            if was_review and needs_review:
+                # Preserve earlier eligibility concerns without repeating availability evidence.
+                prior=row.get('evidence') or ''
+                if row.get('code')==code:
+                    evidence=prior or evidence
+                else:
+                    evidence='; '.join(x for x in [evidence,row.get('code'),prior] if x)
             row.update(code=code,reason=reason,evidence=evidence,review=needs_review)
             (review if needs_review else rejected).append(row)
         else:(review if was_review else jobs).append(row)

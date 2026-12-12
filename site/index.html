@@ -134,7 +134,7 @@ function descriptionPanel(j){
             const content=el('div',text,'description-text');content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Vacancy description');body.append(content);
             body.append(el('p',(j.description_truncated?'Preview shortened for display. ':'')+'Text as provided by '+(j.description_source||j.source||'the source')+'. The original vacancy may contain additional or updated details.','description-note'));
         }else body.append(el('p','No description is available in this search snapshot. Open the original vacancy for details.','description-note'));
-        if(/^https:\/\//.test(j.url||'')){const a=el('a','Open full vacancy','button');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';a.append(uiIcon('arrow'));body.append(a)}
+        if(/^https:\/\//.test(j.url||'')&&j.code!=='Vacancy unavailable'){const a=el('a','Open full vacancy','button');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';a.append(uiIcon('arrow'));body.append(a)}
     });
     return details;
 }
