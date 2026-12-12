@@ -68,3 +68,6 @@ Default application view is Applied, first in tab order. Make stat cards keyboar
 
 ## D19 — Administrative operations mismatch
 Use concrete description evidence for administrative utilities or hotel operations rather than broad Atención al Cliente matching. Preserve generic support and software support. The reported Tavernes/Xeraco listing describes connections, ownership changes, contracts and billing; employer industry is not explicitly confirmed. Avoid claiming it is a hotel listing. Jobbydoo is not a verified employer for grouping.
+
+## D20 — Spanish support duties (9f850ff)
+Reject combined contract processing and payment operations with an administrative title or records work. Route mixed administration and potential public-facing promotion to review. Preserve ordinary support and technical product roles.

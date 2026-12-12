@@ -80,3 +80,6 @@ Applied is first and default when opening My Applications. Dashboard stat tiles 
 
 ## Administrative sector screening
 Exclude administrative customer service when duties explicitly involve utility connections plus contracts/billing, or hotel accommodation operations. Do not infer the industry solely from a title or exclude generic customer support or software support. Jobbydoo is treated as an aggregator label rather than a confirmed employer. Regression: Administrativo/a de Atención al Cliente y Contratación | Tavernes de la Valldigna y Xeraco. Applies offline and to future collection. CI pending.
+
+## Spanish support duties (9f850ff)
+Collection and offline builds screen Spanish support duties. Python 3.12 passed 66 tests and build_site.py on the 571a02d snapshot. Matches changed from 42 to 40 and review from 81 to 83. Rejected stayed at 6159. Deployment unverified.
