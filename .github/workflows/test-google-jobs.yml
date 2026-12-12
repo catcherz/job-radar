@@ -6,7 +6,7 @@ on:
       query:
         description: Search query (one request)
         required: true
-        default: technical support
+        default: soporte técnico
         type: string
       location:
         description: Search location
@@ -16,11 +16,25 @@ on:
       language:
         description: Google interface language
         required: true
-        default: en
+        default: es
         type: choice
         options:
           - en
           - es
+      country:
+        description: Google country (gl)
+        default: es
+        type: choice
+        options:
+          - es
+          - us
+      domain:
+        description: Google domain
+        default: google.es
+        type: choice
+        options:
+          - google.es
+          - google.com
       no_cache:
         description: Force an uncached request (may spend quota)
         default: false
@@ -43,5 +57,7 @@ jobs:
           DIAG_QUERY: ${{ inputs.query }}
           DIAG_LOCATION: ${{ inputs.location }}
           DIAG_LANGUAGE: ${{ inputs.language }}
+          DIAG_COUNTRY: ${{ inputs.country }}
+          DIAG_DOMAIN: ${{ inputs.domain }}
           DIAG_NO_CACHE: ${{ inputs.no_cache }}
         run: python diagnose_google_jobs.py

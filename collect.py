@@ -46,22 +46,44 @@ def ashby(board,company):
         loc='; '.join(dict.fromkeys([r.get('location') or '',*[x.get('location','') for x in r.get('secondaryLocations',[]) if isinstance(x,dict)]]))
         yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True)
 SEARCH_QUERIES = [
-    'technical support',
-    'customer support remote',
-    'QA tester junior',
-    'junior Java developer',
-    'soporte técnico Asturias',
-    'soporte técnico teletrabajo',
+    ('soporte técnico', 'Spain'),
+    ('atención al cliente teletrabajo', 'Spain'),
+    ('tester QA junior', 'Spain'),
+    ('programador Java junior', 'Spain'),
+    ('soporte técnico Asturias', 'Spain'),
+    ('soporte técnico teletrabajo', 'Spain'),
 ]
 def job_portal(url):
     host=(urlparse(url).hostname or '').lower()
     for domain,label in [('linkedin.com','LinkedIn'),('indeed.com','Indeed'),('infojobs.net','InfoJobs')]:
         if host==domain or host.endswith('.'+domain): return label
     return None
+def google_job_links(result):
+    """Keep legitimate HTTPS application links, preferring recognized portals."""
+    links=[]
+    seen=set()
+    for opt in result.get('apply_options') or []:
+        u=opt.get('link') or ''
+        try:p=urlparse(u)
+        except ValueError:continue
+        if p.scheme!='https' or not p.hostname or p.username or p.password or u in seen:continue
+        seen.add(u)
+        links.append({'name':job_portal(u) or p.hostname,'url':u,'portal':bool(job_portal(u))})
+    links.sort(key=lambda x:not x['portal'])
+    return links
+
 def indexed_date(value, now):
-    m=re.fullmatch(r'(\d+)\+?\s*(hour|day|week|month)s?\s+ago',plain(value),re.I)
-    if not m: return now.isoformat() if plain(value).lower()=='today' else None
-    n=int(m[1]); unit=m[2].lower()
+    value=plain(value).lower()
+    m=re.fullmatch(r'(\d+)\+?\s*(hour|day|week|month)s?\s+ago',value,re.I)
+    if not m:
+        es=re.fullmatch(r'hace\s+(\d+|un|una)\+?\s*(hora|d[ií]a|semana|mes)(?:s|es)?',value,re.I)
+        if es:
+            n=int(es[1]) if es[1].isdigit() else 1
+            unit={'hora':'hour','día':'day','dia':'day','semana':'week','mes':'month'}[es[2].lower()]
+        elif value in ('today','hoy'):return now.isoformat()
+        elif value in ('yesterday','ayer'):return (now-dt.timedelta(days=1)).isoformat()
+        else:return None
+    else:n=int(m[1]); unit=m[2].lower()
     return (now-dt.timedelta(hours=n if unit=='hour' else n*24*{'day':1,'week':7,'month':30}[unit])).isoformat()
 def provider_error(message,key):
     # Provider errors can contain request URLs or credentials; never log those.
@@ -74,10 +96,10 @@ def indexed_jobs():
     if not key: return
     now=dt.datetime.now(UTC)
     completed=0
-    for query in SEARCH_QUERIES:
+    for query,location in SEARCH_QUERIES:
         print(f'Google Jobs query: {query!r}',flush=True)
         try:
-            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','location':'Spain','api_key':key}))
+            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','google_domain':'google.es','location':location,'api_key':key}))
         except HTTPError as e:
             try: detail=json.loads(e.read()).get('error','')
             except (ValueError,OSError): detail=''
@@ -89,6 +111,10 @@ def indexed_jobs():
             continue
         if response.get('error'):
             detail=provider_error(response['error'],key)
+            if response.get('search_information',{}).get('jobs_results_state')=='Fully empty' or "hasn't returned any results" in detail:
+                completed+=1
+                print(f'Google Jobs query {query!r}: 0 results (valid empty response)',flush=True)
+                continue
             print(f'Google Jobs provider error for {query!r}: {detail}',file=sys.stderr)
             if match(r'\b(invalid api key|unauthorized|quota|out of searches|run out of searches|monthly limit|account.*disabled)\b',detail): break
             continue
@@ -96,17 +122,14 @@ def indexed_jobs():
         print(f'Google Jobs query {query!r}: {len(response.get("jobs_results",[]))} indexed results',flush=True)
         for r in response.get('jobs_results',[]):
             ext=r.get('detected_extensions') or {}
-            options=[]
-            for opt in r.get('apply_options') or []:
-                u=opt.get('link') or ''
-                name=job_portal(u)
-                if name and urlparse(u).scheme=='https' and name not in [x['name'] for x in options]:
-                    options.append({'name':name,'url':u})
-            if not options: continue
+            options=google_job_links(r)
+            if not options:
+                print(f'Google Jobs: no usable application URL for {plain(r.get("title"))!r}',flush=True)
+                continue
             loc=plain(r.get('location'))
             remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|en remoto)\b',loc+' '+plain(r.get('title')))
             # Never infer Spain eligibility from the query itself.
-            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=options,indexed=True)
+            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],indexed=True)
     if not completed: raise RuntimeError('No Google Jobs requests succeeded')
     print(f'Google Jobs queries completed: {completed}/{len(SEARCH_QUERIES)}')
 def source_list():

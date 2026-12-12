@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal
+from collect import classify, UTC, indexed_date, job_portal, google_job_links
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -181,5 +181,16 @@ class MatchingTests(unittest.TestCase):
         result=classify(job(title='QA Engineer',description='3 years of test automation experience preferred'),NOW)
         self.assertIsNotNone(result)
         self.assertTrue(result['needs_review'])
+
+    def test_google_jobs_direct_links(self):
+        links=google_job_links({'apply_options':[{'link':'https://jobs.example.com/123'},{'link':'https://es.linkedin.com/jobs/view/123'},{'link':'http://example.com/insecure'},{'link':'https://jobs.example.com/123'}]})
+        self.assertEqual(len(links),2)
+        self.assertEqual(links[0]['name'],'LinkedIn')
+        self.assertEqual(links[1]['name'],'jobs.example.com')
+        self.assertFalse(links[1]['portal'])
+    def test_spanish_index_dates(self):
+        self.assertEqual(indexed_date('Hace 2 días',NOW),'2026-12-10T00:00:00+00:00')
+        self.assertEqual(indexed_date('Hace 1 mes',NOW),'2026-11-12T00:00:00+00:00')
+        self.assertEqual(indexed_date('Ayer',NOW),'2026-12-11T00:00:00+00:00')
 
 if __name__=='__main__': unittest.main()
