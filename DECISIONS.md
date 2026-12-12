@@ -38,3 +38,6 @@ Regression examples:
 
 ## D09 — Descriptions and decisions
 Retain source-provided sanitized text, capped at 12,000 characters; no extra scraping to obtain full descriptions. Store user decisions locally in the browser, allow backup/restore and preserve tracked applications when vacancies vanish. Avoid persisting long descriptions in decision backups. Check source content redistribution rights.
+
+## D10 — Hardware and infrastructure are outside the target
+Reject explicitly hardware/physical-equipment and infrastructure administration titles. For generic support titles, require evidence such as equipment repair, ASIR with multiple infrastructure signals, or infrastructure maintenance with multiple equipment/network/server signals. Do not reject merely because hardware, networks or ASIR appear in an otherwise relevant software support role. The new reason is Hardware / infrastructure mismatch and is applied at collection and offline build. Regression example: [La Casa del PC — Tecnico de soporte](https://www.tecnoempleo.com/tecnico-soporte-la-casa-del-pc/hardware-software/rf-a6101b39825203d78745). This is a career scope decision, not a judgment about whether the candidate can learn these skills.

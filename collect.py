@@ -179,8 +179,35 @@ class JoobleChecker:
         self.cache[key]=state
         return state
 
+def infrastructure_exclusion(title,description):
+    """Reject explicit hardware/infrastructure roles, not incidental technology mentions."""
+    t=plain(title); desc=plain(description)
+    direct=r'\b(?:hardware (?:support|technician|repair technician)|(?:desktop|field service|network|infrastructure) (?:support )?technician|(?:network|systems?|infrastructure) administrator|t[eé]cnic[oa]s?\s+(?:de\s+)?(?:hardware|redes|microinform[aá]tica|infraestructura)|soporte\s+(?:de\s+)?(?:hardware|microinform[aá]tica|infraestructura)|administrador(?:a)? de (?:sistemas|redes))\b'
+    if match(direct,t):
+        return ('Hardware / infrastructure mismatch','Role is explicitly focused on physical IT equipment or infrastructure administration rather than software/product support',t)
+    support=r'\b(?:support|help\s?desk|service\s?desk|soporte|t[eé]cnic[oa]s? (?:inform[aá]tic[oa]|de sistemas)|it technician)\b'
+    software_focus=r'\b(?:application support|software support|product support|saas support|api support|soporte (?:t[eé]cnico )?(?:de |a |para )?(?:aplicaciones|software|producto|saas|api))\b'
+    if not match(support,t) or match(software_focus,t):return None
+    hardware=r'\b(?:hardware|equipos inform[aá]ticos|ordenadores|impresoras|perif[eé]ricos|workstations?|desktops?|laptops?|printers?|physical equipment|pc repair|microinform[aá]tica)\b'
+    server=r'\b(?:servidores|servers?|windows server)\b'
+    network=r'\b(?:redes|networks?|networking|routers?|switches|cableado)\b'
+    av=r'\b(?:videoconferencia|video conferencing|audiovisual equipment)\b'
+    qualification=r'\b(?:asir|administraci[oó]n de sistemas inform[aá]ticos en red)\b'
+    physical_task=r'\b(?:reparaci[oó]n|reparar|sustituci[oó]n|sustituir|montaje|montar|cableado|repair(?:ing)?|replace(?:ment|ing)?|rack(?:ing)?|physical installation)\b'
+    maintenance=r'\b(?:instalaci[oó]n|instalar|mantenimiento|installation|install(?:ing)?|maintain(?:ing)?|maintenance|administraci[oó]n|administration|administer(?:ing)?)\b'
+    hits=[m.group(0) for pattern in (hardware,server,network,av) if (m:=re.search(pattern,desc,re.I))]
+    # A physical task must refer to equipment, not software repair or installation.
+    repair=re.search(rf'(?:{physical_task}.{{0,45}}{hardware}|{hardware}.{{0,45}}{physical_task})',desc,re.I)
+    infra_task=re.search(rf'(?:{maintenance}.{{0,45}}(?:{hardware}|{server}|{network})|(?:{hardware}|{server}|{network}).{{0,45}}{maintenance})',desc,re.I)
+    # A generic qualification, a lone hardware keyword or a lone tool is insufficient.
+    asir=re.search(qualification,desc,re.I)
+    if repair or (asir and len(hits)>=2 and match(rf'{hardware}|{server}|{network}',desc)) or (infra_task and len(hits)>=3):
+        evidence='; '.join(dict.fromkeys(([asir.group(0)] if asir else [])+hits+([repair.group(0)] if repair else [infra_task.group(0)] if infra_task else [])))
+        return ('Hardware / infrastructure mismatch','Support duties or qualifications indicate physical IT equipment, networks or server infrastructure rather than the target software/product support track',evidence)
+    return None
+
 def quality_exclusion(title,description):
-    """Exclude explicit unsupported-language and non-target customer-service roles."""
+    """Exclude explicit unsupported-language and non-target support roles."""
     t=plain(title); desc=plain(description)
     gal=r'(?:gallego|galego|galician)'
     title_lang=rf'\b(?:(?:con|idioma|nivel|dominio de|en|with|fluent in)\s+{gal}|{gal}[- ]speaking|{gal}\s+(?:native|speaker|required|obligatorio|imprescindible))\b'
@@ -194,7 +221,7 @@ def quality_exclusion(title,description):
     tech=match(r'\b(?:technical support|it support|soporte t[eé]cnico|soporte inform[aá]tico|help\s?desk|service desk|software|saas|application support|product support|plataforma tecnol[oó]gica)\b',t)
     logistics=match(r'\b(?:sector log[ií]stic[oa]|logistics (?:sector|customer service|customer support)|(?:customer (?:service|support)|atenci[oó]n al cliente)\s*[-|:/]?\s*(?:in |en )?(?:logistics|log[ií]stica|transporte|paqueter[ií]a|shipping)|paqueter[ií]a|gesti[oó]n de env[ií]os|parcel delivery)\b',t)
     if customer and logistics and not tech:return ('Industry mismatch','Operational logistics, parcel delivery or shipment support is outside the selected career focus',t)
-    return None
+    return infrastructure_exclusion(t,desc)
 
 def google_job_links(result):
     """Keep legitimate HTTPS application links, preferring recognized portals."""

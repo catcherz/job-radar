@@ -367,4 +367,36 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(result['review'][0]['code'],'Availability verification')
         self.assertEqual(result['rejected'][0]['code'],'Language requirement')
 
+
+    def test_hardware_infrastructure_exclusion(self):
+        rows=[]
+        desc='Soporte IT/HelpDesk on-site y remoto. Formación ASIR o equivalente (mínimo). servidores redes seguridad software aplicaciones sistemas de videoconferencia hardware diverso.'
+        self.assertIsNone(classify(job(title='Tecnico de soporte',company='La Casa del PC',description=desc),NOW,rows))
+        self.assertEqual(rows[0]['code'],'Hardware / infrastructure mismatch')
+        self.assertFalse(rows[0]['review'])
+        self.assertIn('ASIR',rows[0]['evidence'])
+        for title,description in [
+            ('Técnico de hardware',''),('Network Support Technician',''),
+            ('Técnico de soporte','Reparación de ordenadores e impresoras.'),
+            ('IT Support Specialist','Maintenance of servers, networks and hardware.'),
+        ]:
+            with self.subTest(title=title,description=description):
+                self.assertEqual(quality_exclusion(title,description)[0],'Hardware / infrastructure mismatch')
+        for title,description in [
+            ('Technical Support Specialist','Hardware knowledge is a plus. Troubleshoot software issues.'),
+            ('Technical Support Specialist','ASIR o equivalente. Gestión de tickets y resolución de incidencias de software.'),
+            ('Application Support Specialist','ASIR; software, servers, networks and hardware knowledge desirable.'),
+            ('Soporte de aplicaciones','Conocimientos de redes, servidores y hardware.'),
+            ('IT Support Specialist','Install software and troubleshoot login issues.'),
+            ('Customer Support','Help users set up hardware and software.'),
+            ('Technical Support for Logistics Software','Troubleshoot the SaaS platform.'),
+        ]:
+            with self.subTest(title=title,description=description):
+                self.assertIsNone(quality_exclusion(title,description))
+        snapshot={'updated':'unchanged','jobs':[job(title='Tecnico de soporte',company='La Casa del PC',description=desc),job(title='Application Support Specialist',description='ASIR and hardware knowledge')],'review':[],'rejected':[]}
+        result=apply_snapshot_quality(snapshot)
+        self.assertEqual(result['updated'],'unchanged')
+        self.assertEqual(len(result['jobs']),1)
+        self.assertEqual(result['rejected'][0]['code'],'Hardware / infrastructure mismatch')
+
 if __name__=='__main__': unittest.main()

@@ -47,3 +47,6 @@ Job Radar is an English-language, static job-search and screening dashboard for 
 - Current next step: verify published behavior and the next search snapshot; do not reimplement the existing fix without evidence of a regression.
 
 See [DECISIONS.md](DECISIONS.md) for rule rationale and [BACKLOG.md](BACKLOG.md) for open verification tasks.
+
+## Subsequent screening change (2026-12-12)
+A reported Tecnoempleo listing, La Casa del PC — Tecnico de soporte, had score 77 in the existing snapshot despite infrastructure-focused qualifications (ASIR, servers, networks and hardware). Added `Hardware / infrastructure mismatch` screening for explicit hardware/infrastructure roles and generic support roles with strong contextual evidence. Keep incidental hardware/ASIR mentions and software/product support eligible. See D10 and backlog; production verification pending.

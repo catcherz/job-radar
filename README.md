@@ -33,3 +33,6 @@ Jooble application URLs are ranked below other application links. Known closed o
 - [BACKLOG.md](BACKLOG.md): verification tasks, proposed improvements and historical-context recovery.
 
 These documents are a provisional reconstruction as of 2026-12-12. Keep them up to date; never publish private conversation archives or candidate details.
+
+## Hardware and infrastructure scope
+Explicit hardware repair, physical IT equipment support and infrastructure/network administration roles are outside the target. Generic support titles are excluded only when strong contextual evidence indicates infrastructure duties (e.g. ASIR plus multiple equipment/infrastructure signals). Incidental hardware knowledge or ASIR alone is insufficient; application/software/product support remains eligible. The rule applies to collection and offline snapshot screening.
