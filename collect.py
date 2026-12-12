@@ -211,7 +211,7 @@ def infrastructure_exclusion(title,description):
     if match(direct,t):
         return ('Hardware / infrastructure mismatch','Role is explicitly focused on physical IT equipment or infrastructure administration rather than software/product support',t)
     support=r'\b(?:support|help\s?desk|service\s?desk|soporte|t[eé]cnic[oa]s? (?:inform[aá]tic[oa]|de sistemas)|it technician)\b'
-    software_focus=r'\b(?:application support|software support|product support|saas support|api support|soporte (?:t[eé]cnico )?(?:de |a |para )?(?:aplicaciones|software|producto|saas|api))\b'
+    software_focus=r'\b(?:application support|software support|product support|soporte (?:de |a |para )?(?:software|plataforma|producto)|saas support|api support|soporte (?:t[eé]cnico )?(?:de |a |para )?(?:aplicaciones|software|producto|saas|api))\b'
     if not match(support,t) or match(software_focus,t):return None
     hardware=r'\b(?:hardware|equipos inform[aá]ticos|ordenadores|impresoras|perif[eé]ricos|workstations?|desktops?|laptops?|printers?|physical equipment|pc repair|microinform[aá]tica)\b'
     server=r'\b(?:servidores|servers?|windows server)\b'
@@ -229,6 +229,28 @@ def infrastructure_exclusion(title,description):
     if repair or (asir and len(hits)>=2 and match(rf'{hardware}|{server}|{network}',desc)) or (infra_task and len(hits)>=3):
         evidence='; '.join(dict.fromkeys(([asir.group(0)] if asir else [])+hits+([repair.group(0)] if repair else [infra_task.group(0)] if infra_task else [])))
         return ('Hardware / infrastructure mismatch','Support duties or qualifications indicate physical IT equipment, networks or server infrastructure rather than the target software/product support track',evidence)
+    return None
+
+def spanish_support_screen(title, description):
+    """Use distinct duty groups, not repeated mentions of a single keyword."""
+    t, desc = plain(title), plain(description)
+    if not match(r'\b(?:atenci[oó]n al cliente|servicio al cliente|teleoperador(?:a)?|gestor(?:a)? de clientes|soporte al cliente)\b', t):
+        return None
+    if match(r'\b(?:soporte (?:t[eé]cnico|inform[aá]tico|de aplicaciones)|help\s?desk|service desk|software support|product support|soporte (?:de |a |para )?(?:software|plataforma|producto)|saas)\b', t+' '+desc):
+        return None
+    admin = match(r'\b(?:administrativ[oa]s?|back[ -]?office|gesti[oó]n contractual)\b', t)
+    contracts = re.search(r'\b(?:(?:gesti[oó]n|tramitaci[oó]n|formalizaci[oó]n|gestionar|tramitar)(?: de)? (?:los )?contratos?|cambios? de titularidad|altas y bajas de suministros?)\b', desc, re.I)
+    payments = re.search(r'\b(?:(?:gesti[oó]n|tramitaci[oó]n) de (?:cobros|impagos)|recobro de deudas|seguimiento de facturaci[oó]n|acuerdos? de pago|emisi[oó]n de facturas)\b', desc, re.I)
+    records = re.search(r'\b(?:(?:archivo|gesti[oó]n|organizaci[oó]n) de (?:documentaci[oó]n|expedientes)|gesti[oó]n documental|informes administrativos|tramitaci[oó]n de expedientes)\b', desc, re.I)
+    evidence = '; '.join(m.group() for m in (contracts, payments, records) if m)
+    if contracts and payments and (admin or records):
+        return ('Industry mismatch', 'Contract processing and billing combined with administrative duties', evidence, False)
+    public = re.search(r'\b(?:cara al p[uú]blico|a pie de calle|en stands?)\b', desc, re.I)
+    promo = re.search(r'\b(?:promoci[oó]n de productos|promocionar productos|captaci[oó]n de clientes|venta directa)\b', desc, re.I)
+    if public and promo:
+        return ('Role verification', 'Check whether the main duty is promotion or customer support', public.group()+'; '+promo.group(), True)
+    if (admin and (evidence or match(r'\bcontrataci[oó]n\b', t))) or (contracts and (payments or records)):
+        return ('Role verification', 'Check whether the main duty is administration or customer support', evidence or t, True)
     return None
 
 def quality_exclusion(title,description):
@@ -479,6 +501,8 @@ def classify(j,now,rejected=None,feed=None):
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     quality=quality_exclusion(t,desc)
     if quality:return reject(*quality)
+    duties=spanish_support_screen(t,desc)
+    if duties and not duties[3]:return reject(*duties)
     if jooble_url_state(url) in ('closed','not a vacancy link'):return reject('Vacancy unavailable','Jooble link is closed or is not a specific vacancy',url)
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
     if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',68
@@ -583,6 +607,7 @@ def classify(j,now,rejected=None,feed=None):
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
+    if duties:return reject(*duties)
     return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),application_links=j.get('application_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review,**description_fields(j))
 def apply_quality_gate(row,checker=None):
     """Return a screening decision for existing or newly collected listings."""
@@ -590,7 +615,9 @@ def apply_quality_gate(row,checker=None):
     if quality:return (*quality,False)
     url=row.get('url') or ''
     provider=checked_provider(url)
-    if not provider:return None
+    duties=spanish_support_screen(row.get('title'),row.get('description'))
+    if duties and not duties[3]:return duties
+    if not provider:return duties
     alternatives=[]
     for link in (row.get('application_links') or [])+(row.get('portal_links') or []):
         target=link.get('url','')
@@ -600,7 +627,7 @@ def apply_quality_gate(row,checker=None):
     if alternatives:
         row['url']=alternatives[0]['url']
         row['link_status']='alternative link'
-        return None
+        return duties
     state=checked_url_state(url)
     if state=='unchecked':
         if checker:state=checker.check(url)
