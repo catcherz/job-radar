@@ -56,14 +56,35 @@ def main():
                 note=page.locator("#jobs .vacancy-note")
                 note.locator("summary").click()
                 note.locator("textarea").fill("Private test note")
-                note.get_by_role("button",name="Save note").click()
-                assert page.evaluate("Object.values(decisions)[0].note")=="Private test note"
+                note.get_by_role("button",name="Add note").click()
+                assert page.evaluate("Object.values(decisions)[0].notes[0].text")=="Private test note"
+                assert note.locator(".note-entry strong").inner_text()=="Local user"
+                note.locator("textarea").fill("Second note")
+                note.get_by_role("button",name="Add note").click()
+                assert note.locator(".note-entry").count()==2
                 assert page.evaluate("Object.values(decisions)[0].status")=="note"
                 assert page.evaluate("""() => {
                     const base={a:{n:1}},local={a:{n:2}},remote={a:{n:1},b:{n:3}};
                     const result=mergeCloud(base,local,remote);
                     return result.conflicts.length===0 && result.merged.a.n===2 && result.merged.b.n===3 && mergeCloud(base,local,{a:{n:4}}).conflicts.length===1;
                 }""")
+                assert page.evaluate("""() => {
+                    const j={company:'Test',title:'Unknown workplace',location:'Spain',workplace:'Not specified'};
+                    const r={status:'note',updated:'2026-12-12T00:00:00Z',job:j,aliases:[]};
+                    const a={id:'a',text:'One',author:'First',authorId:'1',createdAt:'2026-12-12',updatedAt:''};
+                    const b={id:'b',text:'Two',author:'Second',authorId:'2',createdAt:'2026-12-12',updatedAt:''};
+                    const m=mergeCloud({}, {k:{...r,notes:[a]}}, {k:{...r,notes:[b],workOverride:'Hybrid'}});
+                    return !m.conflicts.length && m.merged.k.notes.length===2 && m.merged.k.workOverride==='Hybrid' && noteEntries({...r,note:'Old'})[0].author.includes('Unknown');
+                }""")
+                page.evaluate("""() => {
+                    const node=jobHeader({company:'Test',title:'Unknown work format',location:'Spain',workplace:'Not specified'});
+                    node.id='workTest';document.body.append(node);
+                }""")
+                page.locator("#workTest").get_by_role("button",name="Edit work format").click()
+                page.locator("#workEditValue").select_option("Hybrid")
+                page.locator("#workEditSave").click()
+                assert page.evaluate("workFormat({company:'Test',title:'Unknown work format',location:'Spain',workplace:'Not specified'})")=="Hybrid"
+                page.evaluate("document.getElementById('workTest').remove()")
                 assert page.locator("#jobs .new-status").inner_text()=="New"
                 assert page.locator("#jobs .vacancy-company strong").inner_text()=="Example Co"
                 assert page.locator("#jobs .vacancy-location").inner_text()=="Spain"

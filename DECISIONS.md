@@ -56,3 +56,6 @@ Operational hotel/apartment maintenance, front desk and property/guest services 
 
 ## D15 — Optional private workspace
 Keep public job listings and signed-out local decisions. Authenticated allowlisted members share only their workspace records through Supabase RLS. No service keys or account details in Git. Use revision checks and three-way merge, explicit local import, conflict choices and local unsynced recovery. Notes are private and separate from the application status. Disable public registration in Supabase; members added manually by UID.
+
+## D16 — Authored notes and manual workplace overrides
+Keep legacy notes without invented authorship; attribute new notes to the signed-in account (email visible only to workspace members). Allow multiple notes, edit/delete own entries in UI, preserve independent notes in merge, and keep manual workplace override separate from detection. UI-only ownership controls are not database-enforced because members can update the shared JSON document. Original screening and relocation rules remain unchanged.

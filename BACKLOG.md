@@ -50,3 +50,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Run setup SQL, create two users, disable public signup, allowlist their UIDs; verify unauthorized users and anon cannot read or write.
 - [ ] Verify login, sign-out, local import, note persistence, two-device sync, simultaneous edits/deletes, offline recovery, session expiry and mobile layout. Automated local tests added; real database not yet configured or tested.
 - [ ] Review multi-tab pending-cache behavior and password recovery UX before broader rollout.
+
+## Authored notes and overrides verification
+- [ ] Verify two accounts add notes concurrently to the same job, edit/delete own notes, legacy migration and status clearing retain notes; verify work-format override sync/filter/reset and original evidence. CI and live verification pending.

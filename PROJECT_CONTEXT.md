@@ -65,3 +65,6 @@ Exclude hotel/tourist accommodation operational and property maintenance roles w
 
 ## Private shared workspace (Supabase, setup pending)
 Public static site supports optional email/password sign-in and a private allowlisted shared workspace. SQL setup: `supabase/setup.sql`. Signed-out local records remain separate; explicit import avoids overwriting existing workspace records. Notes added to decision storage, including note-only entries. Sync uses revision-guarded updates, per-record three-way merge and explicit same-record conflict resolution. Polls while visible; local unsynced cache per account. Auth session is tab-session scoped. Deployment, real database/RLS and multi-device verification pending.
+
+## Multiple notes and manual work format
+Shared records now store multiple note IDs with author account email and timestamps; legacy single notes migrate with unknown author. Independent notes merge by ID, with edit/delete available for own notes in UI. Manual workplace overrides are private, separate from detected format and used in filters/CSV; reset restores detection. No SQL change needed. Browser/live verification pending.
