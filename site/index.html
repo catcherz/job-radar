@@ -57,7 +57,7 @@ function dismissEvents(r){return Array.isArray(r?.dismissEvents)?[...new Map(r.d
 function extras(r){const notes=noteEntries(r),events=dismissEvents(r);return {...(notes.length?{notes}:{}),...(workOptions.includes(r?.workOverride)?{workOverride:r.workOverride}:{}),...(events.length?{dismissEvents:events}:{})}}
 function normalizeRecords(raw){const result=Object.create(null);for(const [k,r] of Object.entries(raw||{}))if(validRecord(r))result[k]={status:r.status,updated:r.updated,job:snapshot(r.job),aliases:Array.isArray(r.aliases)?r.aliases.filter(x=>typeof x==='string'):[],...applicationFields(r),...extras(r)};return result}
 function loadDecisions(){if(cloud)return;decisions=normalizeRecords(readStored(decisionStorageKey));rebuildAliases()}
-function decisionKey(j){return keysFor(j).map(k=>decisionAliases.get(k)).filter(Boolean).sort((a,b)=>String(decisions[b].updated).localeCompare(String(decisions[a].updated)))[0]||''}
+function decisionKey(j){return [...new Set(keysFor(j).map(k=>decisionAliases.get(k)).filter(k=>k&&Object.hasOwn(decisions,k)))].sort((a,b)=>String(decisions[b].updated).localeCompare(String(decisions[a].updated)))[0]||''}
 function decisionFor(j){const status=decisions[decisionKey(j)]?.status;return status==='note'?'':status||''}
 function storageStatus(message){const node=$('decisionStorageStatus');node.textContent=message;node.classList.toggle('storage-error',storageFailure)}
 function persist(){if(cloud){rebuildAliases();saveCloudPending();queueCloudSync();return}try{localStorage.setItem(decisionStorageKey,JSON.stringify(decisions));storageFailure=false;storageStatus('Decisions saved on this browser.')}catch{storageFailure=true;storageStatus('Browser storage is unavailable or full. Decisions are only in memory. Export a backup before leaving.')}rebuildAliases()}
@@ -85,21 +85,28 @@ function reconcileDecisions(){
     if(changed)persist();
 }
 function updateDecision(j,status,feedback=null,defer=false){
-    // Re-read the shared store so decisions made in a different browser tab are not overwritten.
     if(!storageFailure)loadDecisions();
     const oldKey=decisionKey(j),old=decisions[oldKey],keys=keysFor(j);
     if(!keys.length)return;
-    const aliases=[...new Set([...(old?.aliases||[]),...keys])];
-    // Merge aliases of the same listing, but never merge merely similar titles.
-    const existing=new Set(aliases.map(a=>decisionAliases.get(a)).filter(Boolean));
-    for(const k of existing)delete decisions[k];
-    if(old?.status!==status){const now=new Date().toISOString(),dates=applicationFields(old||{});if(status==='applied'&&!dates.appliedAt&&!dates.appliedDate)dates.appliedAt=now;if(['consider','saved'].includes(status)&&!dates.consideredAt)dates.consideredAt=now;decisions[keys[0]]={status,updated:now,job:snapshot(j),aliases,...dates,...extras(old)}}else if(Object.keys(extras(old)).length){decisions[keys[0]]={status:'note',updated:new Date().toISOString(),job:snapshot(j),aliases,...extras(old)}}
-    if(status==='dismiss'&&old?.status!==status&&decisions[keys[0]]){
-        const r=decisions[keys[0]],event={id:crypto.randomUUID(),at:new Date().toISOString(),reason:feedback?.reason||'unspecified',comment:feedback?.comment||'',author:cloud?.session.email||'Local user'};
-        r.dismissEvents=[...dismissEvents(r),event];
+    const key=oldKey||keys[0],job=snapshot(j),aliases=[...new Set([...(old?.aliases||[]),...keys])];
+    const existing=new Set(aliases.map(a=>decisionAliases.get(a)).filter(k=>k&&Object.hasOwn(decisions,k)));
+    const now=new Date().toISOString(),additional=extras(old);
+    let next;
+    if(old?.status!==status){
+        const dates=applicationFields(old||{});
+        if(status==='applied'&&!dates.appliedAt&&!dates.appliedDate)dates.appliedAt=now;
+        if(['consider','saved'].includes(status)&&!dates.consideredAt)dates.consideredAt=now;
+        next={status,updated:now,job,aliases,...dates,...additional};
+        if(status==='dismiss')next.dismissEvents=[...dismissEvents(old),{id:crypto.randomUUID(),at:now,reason:feedback?.reason||'unspecified',comment:feedback?.comment||'',author:cloud?.session.email||'Local user'}];
+    }else if(Object.keys(additional).length){
+        next={status:'note',updated:now,job,aliases,...additional};
     }
+    // Compute the complete replacement while the alias index still refers to valid records.
+    for(const k of existing)delete decisions[k];
+    if(next)decisions[key]=next;
+    rebuildAliases();
     persist();if(!defer)refreshView();
-    return {job:j,previous:old,expected:decisions[keys[0]]?.updated};
+    return {job:j,previous:old,expected:next?.updated};
 }
 function restoreDecision(change){
     if(!storageFailure)loadDecisions();const key=decisionKey(change.job),current=decisions[key];

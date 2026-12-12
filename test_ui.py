@@ -30,6 +30,8 @@ def main():
                 page=browser.new_page(viewport={"width":1440,"height":900})
                 errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
+                page.on("console",lambda msg: print("Browser console:",msg.text) if msg.type=="error" else None)
+                page.add_init_script("window.addEventListener('unhandledrejection', e => console.error('Unhandled rejection:', e.reason?.stack || String(e.reason)))")
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator("#jobs .job").first.wait_for()
                 order=page.evaluate("""() => groupByCompany([
@@ -139,7 +141,11 @@ def main():
                 page.locator("#dismissReason").select_option("expired")
                 page.locator("#dismissComment").fill("Test reason")
                 page.locator("#dismissDialog button[value=confirm]").click()
-                page.locator("#jobs .empty").wait_for()
+                page.locator("#dismissDialog").wait_for(state="hidden")
+                page.wait_for_function("decisionFor(data.jobs[0]) === 'dismiss'",timeout=5000)
+                assert not errors,errors
+                assert page.evaluate("noteEntries(decisions[decisionKey(data.jobs[0])]).length")==2
+                page.locator("#jobs .empty").wait_for(timeout=5000)
                 assert page.locator("#jobs .job").count()==0
                 page.locator("#tabDismissed").click()
                 assert page.locator("#dismissedResults").get_by_text("Test reason").is_visible()
@@ -147,7 +153,12 @@ def main():
                 page.locator("#dismissedResults").get_by_role("button",name="Restore vacancy").click()
                 page.locator("#tabMatched").click()
                 assert page.locator("#jobs .job").is_visible()
+                assert page.evaluate("noteEntries(decisions[decisionKey(data.jobs[0])]).length")==2
+                assert page.evaluate("dismissEvents(decisions[decisionKey(data.jobs[0])]).length")==1
                 page.locator("#jobs [data-decision=consider]").click()
+                assert not errors,errors
+                assert page.evaluate("decisionFor(data.jobs[0])")=="consider"
+                assert page.evaluate("noteEntries(decisions[decisionKey(data.jobs[0])]).length")==2
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
                 missing=page.locator("#auditList .job-description")

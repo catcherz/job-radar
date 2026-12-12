@@ -57,3 +57,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 ## Queue and dismissal feedback verification
 - [ ] Run `supabase/dismissals.sql`; verify RLS and trigger insertion, no duplicate events, reason/comment and undo/restore history.
 - [ ] Verify active queue, application tabs, company promotion and progress, bulk dismissal, exclusion/reset and multi-device sync. UI tests added; CI pending.
+
+- [ ] Verify status-transition fix with two saved notes, Dismiss/restore/Consider and subsequent application workflow. CI pending.
