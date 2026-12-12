@@ -39,12 +39,12 @@ def lever(board,company):
         c=r.get('categories') or {}
         loc='; '.join(dict.fromkeys([str(c.get('location') or ''),*[str(x) for x in (c.get('allLocations') or [])]]))
         desc=' '.join([r.get('descriptionPlain') or '',*(plain(x.get('content')) for x in r.get('lists',[]))])
-        yield dict(title=r.get('text'),company=company,location=loc,remote=r.get('workplaceType')=='remote' or match(r'\bremote\b',loc),url=r.get('hostedUrl'),date=None,description=desc,salary='',source='Lever',active_board=True)
+        yield dict(title=r.get('text'),company=company,location=loc,remote=r.get('workplaceType')=='remote' or match(r'\bremote\b',loc),url=r.get('hostedUrl'),date=None,description=desc,salary='',source='Lever',active_board=True,workplace_type=r.get('workplaceType'))
 def ashby(board,company):
     for r in fetch(f'https://api.ashbyhq.com/posting-api/job-board/{board}')['jobs']:
         if r.get('isListed') is False: continue
         loc='; '.join(dict.fromkeys([r.get('location') or '',*[x.get('location','') for x in r.get('secondaryLocations',[]) if isinstance(x,dict)]]))
-        yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True)
+        yield dict(title=r.get('title'),company=company,location=loc,remote=r.get('isRemote') is True or r.get('workplaceType')=='Remote' or match(r'\bremote\b',loc),url=r.get('jobUrl'),date=r.get('publishedAt'),description=r.get('descriptionPlain') or r.get('descriptionHtml'),salary='',source='Ashby',active_board=True,workplace_type=r.get('workplaceType'))
 def search_queries(day):
     """Six requests per run; prioritize customer support and keep secondary tracks."""
     n=day.toordinal()
@@ -136,7 +136,7 @@ def indexed_jobs():
             loc=plain(r.get('location'))
             remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|remot[oa])\b',loc+' '+plain(r.get('title')))
             # Never infer Spain eligibility from the query itself.
-            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],indexed=True)
+            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],indexed=True,workplace_type='Remote' if ext.get('work_from_home') is True else None)
     if not completed: raise RuntimeError('No Google Jobs requests succeeded')
     print(f'Google Jobs queries completed: {completed}/{len(queries)}')
 def source_list():
@@ -214,14 +214,42 @@ def contract_signal(title,description):
         return m.group(0)
     return ''
 
+def workplace_format(j):
+    """Display-only work arrangement. A city or remote=False is not proof of office work."""
+    raw=plain(j.get('workplace_type')).lower().replace('_',' ').replace('-',' ')
+    structured={'remote':'Remote','hybrid':'Hybrid','on site':'On-site','onsite':'On-site','office':'On-site','in office':'On-site'}
+    if raw in structured:return structured[raw], 'Provider workplace type: '+raw
+    titleloc=plain(j.get('title'))+' '+plain(j.get('location'))
+    desc=plain(j.get('description'))
+    hybrid=r'\b(?:hybrid|h[ií]brid[oa]|[12-4]\s+(?:days?|d[ií]as)\s+(?:per week\s+|a la semana\s+)?(?:in the office|in office|on[- ]site|en (?:la )?oficina))\b'
+    onsite=r'\b(?:on[- ]?site|office[- ]based|in[- ]office|presencial|in[- ]person)\b'
+    remote=r'\b(?:remote|remot[oa]|teletrabajo|work from home|work from anywhere|fully distributed)\b'
+    negative=r'\b(?:not remote|no remote(?: work)?|remote work (?:is )?not (?:available|allowed)|no teletrabajo|sin teletrabajo|no se permite teletrabajo)\b'
+    def detect(text, broad=False):
+        if match(hybrid,text):return 'Hybrid'
+        text=re.sub(negative,'',text,flags=re.I)
+        # In descriptions use explicit work-arrangement phrases, not remote troubleshooting.
+        rp=remote if broad else r'\b(?:fully remote|100\s*%\s*(?:remote|teletrabajo|en remoto)|remote[- ]first|remote (?:role|position|job|work|working)|work (?:fully )?remotely|work from (?:home|anywhere)|modalidad remota|trabajo remoto|trabajo en remoto|teletrabajo (?:total|100\s*%))\b'
+        op=onsite if broad else r'\b(?:fully on[- ]?site|100\s*%\s*presencial|on[- ]?site (?:role|position|job|work|working)|office[- ]based|modalidad presencial|trabajo presencial|in[- ]office (?:role|position|work)|(?:required|expected) to work (?:on[- ]?site|in the office))\b'
+        r,o=match(rp,text),match(op,text)
+        if r and o:return 'Not specified'
+        return 'Remote' if r else 'On-site' if o else ''
+    result=detect(titleloc,True)
+    if result:return result,'Title or location explicitly describes work arrangement'
+    result=detect(desc)
+    if result:return result,'Description mentions work arrangement'
+    if j.get('remote') is True and not match(negative,desc):return 'Remote','Provider remote flag'
+    return 'Not specified','No explicit workplace information'
+
 def classify(j,now,rejected=None,feed=None):
     t=plain(j['title']); desc=plain(j['description']); loc=plain(j['location']); url=j.get('url') or ''
+    workplace,workplace_evidence=workplace_format(j)
     b2b_signal=contract_signal(t,desc)
     work_model='B2B / contractor' if b2b_signal else 'Not specified'
     def reject(code,reason,evidence='',review=False):
         if rejected is not None:
             d=date(j.get('date'))
-            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal))
+            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence))
         return None
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
@@ -319,7 +347,7 @@ def classify(j,now,rejected=None,feed=None):
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or score<60,work_model=work_model,contract_evidence=b2b_signal,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())

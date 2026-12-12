@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -248,5 +248,26 @@ class MatchingTests(unittest.TestCase):
         rows=[]
         self.assertIsNone(classify(job(location='United States',description='Independent contractor. US only.'),NOW,rows))
         self.assertFalse(rows[0]['review'])
+
+    def test_workplace_format(self):
+        for fields,expected in [
+            ({'location':'Madrid','remote':False,'description':''},'Not specified'),
+            ({'location':'Madrid','workplace_type':'Hybrid'},'Hybrid'),
+            ({'location':'Madrid','workplace_type':'OnSite'},'On-site'),
+            ({'location':'Madrid','workplace_type':'Remote'},'Remote'),
+            ({'title':'Support Specialist (híbrido)','remote':False},'Hybrid'),
+            ({'title':'Support Specialist (presencial)','remote':False},'On-site'),
+            ({'title':'Support Specialist (100% teletrabajo)'},'Remote'),
+            ({'remote':False,'description':'Provide remote troubleshooting for customers'},'Not specified'),
+            ({'remote':False,'description':'This is a fully remote role'},'Remote'),
+            ({'remote':False,'description':'Remote work is not allowed'},'Not specified'),
+        ]:
+            with self.subTest(fields=fields):
+                self.assertEqual(workplace_format(job(**fields))[0],expected)
+    def test_workplace_in_rejected_and_matched(self):
+        self.assertEqual(classify(job(workplace_type='Hybrid'),NOW)['workplace'],'Hybrid')
+        rows=[]
+        classify(job(title='Senior QA Engineer',workplace_type='OnSite'),NOW,rows)
+        self.assertEqual(rows[0]['workplace'],'On-site')
 
 if __name__=='__main__': unittest.main()

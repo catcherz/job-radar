@@ -12,7 +12,7 @@ sample = {
     "updated":"2026-12-12T12:00:00+00:00",
     "sources":[{"name":"Example","status":"OK","fetched":3,"matched":1,"review":1,"rejected":1}],
     "jobs":[{"id":"test1","company":"Example Co","title":"Customer Support Specialist","location":"Spain","geo":"Remote – Spain/EU","category":"Support","score":82,"cv":"Support EN","skills":["Jira"],"reason":"Relevant experience.","gap":"Confirm shifts.","source":"Example","url":"https://example.com/job1","fresh":True,"date":None}],
-    "review":[{"id":"test2","company":"Example Review","title":"Support Advisor","location":"Ireland","score":80,"cv":"Support EN","category":"Support","source":"Example","url":"https://example.com/job2","code":"Language verification","reason":"Language proficiency to verify","evidence":"Language proficiency to verify: German"}],
+    "review":[{"id":"test2","workplace":"Hybrid","company":"Example Review","title":"Support Advisor","location":"Ireland","score":80,"cv":"Support EN","category":"Support","source":"Example","url":"https://example.com/job2","code":"Language verification","reason":"Language proficiency to verify","evidence":"Language proficiency to verify: German"}],
     "rejected":[{"company":"Example Rejected","title":"Full Stack Developer","location":"Spain","source":"Example","url":"https://example.com/job3","code":"Career track","reason":"Outside selected career tracks"}]
 }
 
@@ -34,17 +34,28 @@ def main():
                 page.locator("#jobs .job").first.wait_for()
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
                 assert not page.locator("#jobs").get_by_text("Date not available").count()
+                assert page.locator("#jobs .workplace-badge").inner_text()=="Remote"
+                page.locator("#workplace").select_option("Hybrid")
+                assert page.locator("#jobs .empty").is_visible()
+                page.locator("#workplace").select_option("Remote")
+                assert page.locator("#jobs .job").is_visible()
+                page.locator("#workplace").select_option("")
                 page.locator("#search").fill("unmatched")
                 assert page.locator("#jobs .empty").is_visible()
                 page.locator("#search").fill("")
                 page.locator("#jobs [data-decision=consider]").click()
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
+                assert page.locator("#auditList .workplace-badge").inner_text()=="Hybrid"
+                page.locator("#auditWorkplace").select_option("On-site")
+                assert page.locator("#auditList .empty").is_visible()
+                page.locator("#auditWorkplace").select_option("")
                 assert page.locator("#auditList .callout.warn").get_by_text("Check your German proficiency").is_visible()
                 page.locator("#auditList [data-decision=applied]").click()
                 page.locator("#tabRejected").click()
                 assert page.locator("#auditList .callout.neutral").is_visible()
                 assert page.locator("#auditList .score").count()==0
+                assert page.locator("#auditList .workplace-badge").inner_text()=="Not specified"
                 page.locator("#tabApplications").click()
                 assert page.locator("#trackerConsiderCount").inner_text()=="1"
                 page.locator("#trackerApplied").click()
