@@ -1,0 +1,47 @@
+name: Test Google Jobs query
+run-name: Google Jobs diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: Search query (one request)
+        required: true
+        default: technical support
+        type: string
+      location:
+        description: Search location
+        required: true
+        default: Spain
+        type: string
+      language:
+        description: Google interface language
+        required: true
+        default: en
+        type: choice
+        options:
+          - en
+          - es
+      no_cache:
+        description: Force an uncached request (may spend quota)
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test one query
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          DIAG_QUERY: ${{ inputs.query }}
+          DIAG_LOCATION: ${{ inputs.location }}
+          DIAG_LANGUAGE: ${{ inputs.language }}
+          DIAG_NO_CACHE: ${{ inputs.no_cache }}
+        run: python diagnose_google_jobs.py

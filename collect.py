@@ -75,6 +75,7 @@ def indexed_jobs():
     now=dt.datetime.now(UTC)
     completed=0
     for query in SEARCH_QUERIES:
+        print(f'Google Jobs query: {query!r}',flush=True)
         try:
             response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','location':'Spain','api_key':key}))
         except HTTPError as e:
@@ -88,11 +89,11 @@ def indexed_jobs():
             continue
         if response.get('error'):
             detail=provider_error(response['error'],key)
-            print(f'Google Jobs provider error: {detail}',file=sys.stderr)
+            print(f'Google Jobs provider error for {query!r}: {detail}',file=sys.stderr)
             if match(r'\b(invalid api key|unauthorized|quota|out of searches|run out of searches|monthly limit|account.*disabled)\b',detail): break
             continue
         completed+=1
-        print(f'Google Jobs query {completed}: {len(response.get("jobs_results",[]))} indexed results')
+        print(f'Google Jobs query {query!r}: {len(response.get("jobs_results",[]))} indexed results',flush=True)
         for r in response.get('jobs_results',[]):
             ext=r.get('detected_extensions') or {}
             options=[]
