@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info, description_fields, DESCRIPTION_LIMIT
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -289,5 +289,29 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(relocation_info('Madrid, Spain','Remote','Remote – Spain/EU'),('not_required','Spain'))
         self.assertEqual(relocation_info('Madrid, Spain','Hybrid','Remote – Spain/EU'),('required','Spain'))
         self.assertEqual(relocation_info('Oviedo','Hybrid','Asturias'),('not_required','Spain'))
+
+    def test_description_text_and_safety(self):
+        fields=description_fields({'description':'<p>About the role</p><ul><li>Answer tickets &amp; calls</li><li>Use Jira</li></ul><script>alert(1)</script><style>body{color:red}</style>','source':'Example'})
+        self.assertIn('About the role',fields['description'])
+        self.assertIn('• Answer tickets & calls',fields['description'])
+        self.assertIn('• Use Jira',fields['description'])
+        self.assertNotIn('alert(1)',fields['description'])
+        self.assertNotIn('color:red',fields['description'])
+        self.assertEqual(fields['description_source'],'Example')
+        self.assertFalse(fields['description_truncated'])
+        self.assertEqual(description_fields({'description':'&lt;p&gt;Hello&lt;/p&gt;'})['description'],'Hello')
+
+    def test_description_saved_for_all_screening_results(self):
+        text='First paragraph.\n\nSecond paragraph.'
+        self.assertEqual(classify(job(description=text),NOW)['description'],text)
+        rows=[]
+        classify(job(title='Senior QA Engineer',description=text),NOW,rows)
+        self.assertEqual(rows[0]['description'],text)
+
+    def test_description_limit_and_empty(self):
+        fields=description_fields({'description':'word '*4000})
+        self.assertTrue(fields['description_truncated'])
+        self.assertLessEqual(len(fields['description']),DESCRIPTION_LIMIT)
+        self.assertEqual(description_fields({'description':None})['description'],'')
 
 if __name__=='__main__': unittest.main()

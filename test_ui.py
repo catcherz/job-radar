@@ -11,7 +11,7 @@ root = Path(__file__).parent
 sample = {
     "updated":"2026-12-12T12:00:00+00:00",
     "sources":[{"name":"Example","status":"OK","fetched":3,"matched":1,"review":1,"rejected":1}],
-    "jobs":[{"id":"test1","company":"Example Co","title":"Customer Support Specialist","location":"Spain","geo":"Remote – Spain/EU","category":"Support","score":82,"cv":"Support EN","skills":["Jira"],"reason":"Relevant experience.","gap":"Confirm shifts.","source":"Example","url":"https://example.com/job1","fresh":True,"date":None}],
+    "jobs":[{"id":"test1","company":"Example Co","title":"Customer Support Specialist","location":"Spain","geo":"Remote – Spain/EU","category":"Support","score":82,"cv":"Support EN","skills":["Jira"],"reason":"Relevant experience.","description":"Responsibilities:\n\nAnswer customer tickets.\n<img src=x onerror=alert(1)>","description_source":"Example","gap":"Confirm shifts.","source":"Example","url":"https://example.com/job1","fresh":True,"date":None}],
     "review":[{"id":"test2","workplace":"Hybrid","company":"Example Review","title":"Support Advisor","location":"Ireland","score":80,"cv":"Support EN","category":"Support","source":"Example","url":"https://example.com/job2","code":"Language verification","reason":"Language proficiency to verify","evidence":"Language proficiency to verify: German"}],
     "rejected":[{"company":"Example Rejected","title":"Full Stack Developer","location":"Spain","source":"Example","url":"https://example.com/job3","code":"Career track","reason":"Outside selected career tracks"}]
 }
@@ -47,6 +47,12 @@ def main():
                 ]""")
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
+                description=page.locator("#jobs .job-description")
+                assert not description.get_attribute("open")
+                description.locator("summary").click()
+                assert description.locator(".description-text").get_by_text("Answer customer tickets.",exact=False).count()==1
+                assert description.locator("img").count()==0
+                description.locator("summary").click()
                 assert not page.locator("#jobs").get_by_text("Date not available").count()
                 assert page.locator("#jobs .workplace-badge.remote").inner_text()=="Remote"
                 page.locator("#workplace").select_option("Hybrid")
@@ -60,6 +66,10 @@ def main():
                 page.locator("#jobs [data-decision=consider]").click()
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
+                missing=page.locator("#auditList .job-description")
+                missing.locator("summary").click()
+                assert missing.get_by_text("No description is available",exact=False).is_visible()
+                missing.locator("summary").click()
                 assert page.locator("#auditList .workplace-badge.hybrid").inner_text()=="Hybrid"
                 assert page.locator("#auditList .workplace-badge.relocate").inner_text()=="Need relocation"
                 page.locator("#auditWorkplace").select_option("On-site")

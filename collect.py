@@ -1,5 +1,6 @@
 import datetime as dt, hashlib, html, json, re, sys, os
 from pathlib import Path
+from html.parser import HTMLParser
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse, urlencode
 from urllib.error import HTTPError
@@ -9,6 +10,51 @@ def fetch(url):
     with urlopen(Request(url,headers={'User-Agent':'PersonalJobRadar/1.0','Accept':'application/json'}),timeout=30) as r:
         return json.load(r)
 def plain(s): return re.sub(r'\s+',' ',re.sub(r'<[^>]+>',' ',html.unescape(str(s or '')))).strip()
+DESCRIPTION_LIMIT=12000
+class DescriptionText(HTMLParser):
+    """Plain text with paragraph and list breaks; never publish executable source markup."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts=[]
+        self.skip=0
+    def handle_starttag(self,tag,attrs):
+        if tag in ('script','style','template'):
+            self.skip+=1
+        if self.skip:return
+        if tag=='li':self.parts.append('\n• ')
+        elif tag in ('p','div','section','article','h1','h2','h3','h4','h5','h6','ul','ol','blockquote'):self.parts.append('\n\n')
+        elif tag=='br':self.parts.append('\n')
+        elif tag in ('td','th'):self.parts.append(' ')
+    def handle_endtag(self,tag):
+        if tag in ('script','style','template'):
+            self.skip=max(0,self.skip-1)
+        if self.skip:return
+        if tag in ('p','div','section','article','h1','h2','h3','h4','h5','h6','ul','ol','blockquote'):self.parts.append('\n\n')
+        elif tag=='li':self.parts.append('\n')
+    def handle_data(self,data):
+        if not self.skip:self.parts.append(data)
+def description_fields(j):
+    raw=str(j.get('display_description') or j.get('description') or '')
+    # Some feeds return escaped HTML. Decode one layer only when markup is present.
+    if re.search(r'&lt;/?(?:p|div|br|li|ul|ol|h[1-6]|script|style|template)\b',raw,re.I):
+        raw=html.unescape(raw)
+    if re.search(r'</?[a-zA-Z][^>]*>',raw):
+        parser=DescriptionText()
+        parser.feed(raw);parser.close()
+        raw=''.join(parser.parts)
+    else:
+        raw=html.unescape(raw)
+    raw=raw.replace('\r\n','\n').replace('\r','\n')
+    raw=re.sub(r'[^\S\n]+',' ',raw)
+    raw=re.sub(r' *\n *','\n',raw)
+    raw=re.sub(r'\n{3,}','\n\n',raw).strip()
+    clipped=len(raw)>DESCRIPTION_LIMIT
+    if clipped:
+        limit=raw.rfind('\n',0,DESCRIPTION_LIMIT)
+        if limit<DESCRIPTION_LIMIT*0.8:limit=raw.rfind(' ',0,DESCRIPTION_LIMIT)
+        if limit<DESCRIPTION_LIMIT*0.8:limit=DESCRIPTION_LIMIT
+        raw=raw[:limit].rstrip()
+    return dict(description=raw,description_truncated=clipped,description_source=plain(j.get('source')) if raw else '')
 def match(p,s): return bool(re.search(p,s,re.I))
 def date(s):
     try:
@@ -33,13 +79,14 @@ def greenhouse(board,company):
         loc=(r.get('location') or {}).get('name','')
         loc='; '.join(dict.fromkeys([loc]+[o.get('name','') for o in r.get('offices',[]) if o.get('name')]))
         desc=plain(r.get('content'))
-        yield dict(title=r.get('title'),company=company,location=loc,remote=match(r'\b(remote|work from anywhere|fully distributed)\b',loc+' '+plain(r.get('title'))),url=r.get('absolute_url'),date=r.get('first_published'),description=desc,salary='',source='Greenhouse',active_board=True)
+        yield dict(title=r.get('title'),company=company,location=loc,remote=match(r'\b(remote|work from anywhere|fully distributed)\b',loc+' '+plain(r.get('title'))),url=r.get('absolute_url'),date=r.get('first_published'),description=desc,display_description=r.get('content'),salary='',source='Greenhouse',active_board=True)
 def lever(board,company):
     for r in fetch(f'https://api.lever.co/v0/postings/{board}?mode=json'):
         c=r.get('categories') or {}
         loc='; '.join(dict.fromkeys([str(c.get('location') or ''),*[str(x) for x in (c.get('allLocations') or [])]]))
         desc=' '.join([r.get('descriptionPlain') or '',*(plain(x.get('content')) for x in r.get('lists',[]))])
-        yield dict(title=r.get('text'),company=company,location=loc,remote=r.get('workplaceType')=='remote' or match(r'\bremote\b',loc),url=r.get('hostedUrl'),date=None,description=desc,salary='',source='Lever',active_board=True,workplace_type=r.get('workplaceType'))
+        display='\n\n'.join(str(x) for x in [r.get('descriptionPlain') or r.get('description'),*['\n'.join(str(y) for y in (x.get('text'),x.get('content')) if y) for x in r.get('lists',[])],r.get('additionalPlain') or r.get('additional')] if x)
+        yield dict(title=r.get('text'),company=company,location=loc,remote=r.get('workplaceType')=='remote' or match(r'\bremote\b',loc),url=r.get('hostedUrl'),date=None,description=desc,display_description=display,salary='',source='Lever',active_board=True,workplace_type=r.get('workplaceType'))
 def ashby(board,company):
     for r in fetch(f'https://api.ashbyhq.com/posting-api/job-board/{board}')['jobs']:
         if r.get('isListed') is False: continue
@@ -269,7 +316,7 @@ def classify(j,now,rejected=None,feed=None):
     def reject(code,reason,evidence='',review=False):
         if rejected is not None:
             d=date(j.get('date'))
-            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region))
+            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,**description_fields(j)))
         return None
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
@@ -375,7 +422,7 @@ def classify(j,now,rejected=None,feed=None):
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review,**description_fields(j))
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
@@ -397,6 +444,10 @@ def main():
                     existing=results.setdefault(j['id'],j)
                     links={x['name']:x for x in existing.get('portal_links',[])+j.get('portal_links',[])}
                     existing['portal_links']=list(links.values())
+                    # Keep the more complete available description for an exact matched duplicate.
+                    if len(j.get('description',''))>len(existing.get('description','')):
+                        for field in ('description','description_truncated','description_source'):
+                            existing[field]=j[field]
             counts={};review_reasons={}
             for row in rejected[before:]:
                 target=review_reasons if row.get('review') else counts

@@ -19,3 +19,6 @@ The daily Google Jobs search uses six requests: three customer-service searches 
 
 ## B2B / contractor opportunities
 Explicit contractor or freelance wording is tagged separately from customer-facing B2B experience. Spain-compatible remote contractor roles receive a modest fit boost. International eligibility and actual contract/invoicing terms still require confirmation. Two experimental Spanish contractor queries rotate within the existing six-request daily budget; ordinary employment remains eligible.
+
+## Vacancy descriptions
+The collector retains source-provided descriptions as sanitized plain text, capped at 12,000 characters per listing. The dashboard renders them only when a Job description disclosure is opened. Indexed listings may contain only an excerpt. No separate scraping or additional API requests are made. Older snapshots may not contain descriptions; tracked applications display the current matching description when available, rather than storing long texts in browser decision backups. The public snapshot is accessible to anyone; verify source redistribution conditions before enabling or expanding external content sharing.
