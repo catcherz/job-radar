@@ -65,3 +65,6 @@ Manual dismissal is distinct from algorithm rejection. Hide processed vacancies 
 
 ## D18 — Dashboard navigation and legacy cleanup
 Default application view is Applied, first in tab order. Make stat cards keyboard-accessible shortcuts with matching counts/filter presets. Allow explicit deletion of old unauthored legacy notes, without deleting authored notes, statuses, work overrides or dismissal events. Cleanup is opt-in and syncs using existing workspace data model.
+
+## D19 — Administrative operations mismatch
+Use concrete description evidence for administrative utilities or hotel operations rather than broad Atención al Cliente matching. Preserve generic support and software support. The reported Tavernes/Xeraco listing describes connections, ownership changes, contracts and billing; employer industry is not explicitly confirmed. Avoid claiming it is a hotel listing. Jobbydoo is not a verified employer for grouping.

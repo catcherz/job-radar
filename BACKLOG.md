@@ -61,3 +61,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify status-transition fix with two saved notes, Dismiss/restore/Consider and subsequent application workflow. CI pending.
 
 - [ ] Verify Applied default, all four statistic shortcuts and confirmed legacy cleanup across devices; CI pending.
+
+- [ ] Verify Tavernes/Xeraco administrative role is removed from Matched Jobs after build; confirm generic and technical support regressions and Jobbydoo grouping. CI pending.

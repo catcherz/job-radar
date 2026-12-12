@@ -374,7 +374,7 @@ function el(tag,txt,cls){let n=document.createElement(tag);if(txt!==undefined)n.
 // Group exact normalized employer labels, not similar job titles.
 const openCompanies={matched:new Set(),review:new Set(),rejected:new Set()};
 try{const saved=localStorage.getItem('jobradar-group-companies');if(saved!==null)$('groupCompanies').checked=saved==='true'}catch{}
-function isAggregatorCompany(name){return /^(?:job\s*leads(?:\.com)?|jooble(?:\.org)?|trabajo\.org)$/i.test(String(name||'').trim())}
+function isAggregatorCompany(name){return /^(?:job\s*leads(?:\.com)?|jooble(?:\.org)?|trabajo\.org|jobbydoo(?:\.es|\.com)?)$/i.test(String(name||'').trim())}
 function groupByCompany(rows){
     const groups=new Map();
     for(const job of rows){

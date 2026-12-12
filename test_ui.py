@@ -43,8 +43,9 @@ def main():
                 assert order==['Contract','Local','Madrid','Foreign'],order
                 assert page.evaluate("""() => groupByCompany([
                     {company:'Jobleads',title:'A'},{company:'JobLeads',title:'B'},
+                    {company:'Jobbydoo',title:'E'},{company:'Jobbydoo',title:'F'},
                     {company:'Real employer',title:'C'},{company:'real employer',title:'D'}
-                ]).map(g=>g.rows.length)""")==[1,1,2]
+                ]).map(g=>g.rows.length)""")==[1,1,1,1,2]
                 assert page.evaluate("""() => jobHeader({company:'Jobleads',title:'A'}).querySelector('.vacancy-company strong').textContent""")=="Employer not specified"
                 labels=page.evaluate("""() => [
                     relocationLabel({relocation:'required',relocation_region:'Spain'}),

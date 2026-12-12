@@ -254,6 +254,18 @@ def quality_exclusion(title,description):
     operational_title=match(property_ops,t)
     if not match(software_support,t) and (explicit_property_title or (operational_title and match(hospitality,t+' '+desc) and (customer or match(hospitality,t) or match(property_ops,desc)))):
         return ('Industry mismatch','Hotel or tourist accommodation operations, property maintenance or on-site guest services are outside the selected career focus',t)
+    # Administrative customer-facing roles are not necessarily software/customer support.
+    admin_title=r'\b(?:administrativ[oa]s?|administrative (?:assistant|clerk|officer)|administration assistant|gesti[oó]n contractual|contract administration)\b'
+    utility_work=r'\b(?:acometidas?|water connections?|utility connections?|suministros? de agua|abastecimiento de agua|water supply|conexiones? de suministro)\b'
+    contract_work=r'\b(?:cambios? de titularidad|gesti[oó]n (?:y tramitaci[oó]n )?de contratos|gesti[oó]n contractual|contract administration|contract processing|altas,? bajas,? modificaciones)\b'
+    billing_work=r'\b(?:gesti[oó]n de cobros|seguimiento de facturaci[oó]n|acuerdos? de pago|payment agreements|debt collection)\b'
+    product_context=r'\b(?:saas|software|application support|product support|soporte (?:t[eé]cnico )?(?:de |a |para )?(?:software|aplicaciones|producto|plataforma))\b'
+    admin=match(admin_title,t)
+    if admin and not tech and not match(product_context,t+' '+desc):
+        if match(utility_work,desc) and (match(contract_work,desc) or match(billing_work,desc)):
+            return ('Industry mismatch','Administrative customer service focused on utility connections, contracts or billing rather than target support roles',t+'; '+(re.search(utility_work,desc,re.I).group(0)))
+        if match(hospitality,t+' '+desc) and (match(property_ops,t+' '+desc) or match(r'\b(?:reservas? de habitaciones|hotel reservations?|guest bookings?|gesti[oó]n de alojamientos?|contrataci[oó]n de alojamiento)\b',desc)):
+            return ('Industry mismatch','Administrative hotel or accommodation operations rather than target support roles',t)
     return infrastructure_exclusion(t,desc)
 
 def google_job_links(result):

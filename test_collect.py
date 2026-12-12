@@ -350,6 +350,26 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(snapshot['jobs'],[])
         self.assertEqual(snapshot['rejected'][0]['code'],'Industry mismatch')
 
+    def test_administrative_industry_mismatch(self):
+        title='Administrativo/a de Atención al Cliente y Contratación | Tavernes de la Valldigna y Xeraco'
+        desc='Gestión y tramitación de contratos, incluyendo altas, bajas, modificaciones, cambios de titularidad. Tramitación de solicitudes relacionadas con acometidas, obras y otros servicios. Gestión de cobros y seguimiento de facturación.'
+        rows=[]
+        self.assertIsNone(classify(job(title=title,description=desc),NOW,rows))
+        self.assertEqual(rows[0]['code'],'Industry mismatch')
+        self.assertFalse(rows[0]['review'])
+        snapshot=apply_snapshot_quality({'jobs':[{'title':title,'description':desc}]})
+        self.assertEqual(snapshot['jobs'],[])
+        self.assertEqual(snapshot['rejected'][0]['code'],'Industry mismatch')
+        self.assertEqual(quality_exclusion('Administrativo/a de Atención al Cliente','Gestión de reservas de habitaciones de hoteles.')[0],'Industry mismatch')
+        for title,desc in [
+            ('Administrativo/a de Atención al Cliente','Customer onboarding and support for a SaaS platform.'),
+            ('Customer Support Specialist','Resolve billing questions and customer contracts.'),
+            ('Administrativo/a de Atención al Cliente','Manage customer documents and contracts.'),
+            ('Technical Support for Utilities','Troubleshoot software for water connections and billing.'),
+        ]:
+            with self.subTest(title=title):
+                self.assertIsNone(quality_exclusion(title,desc))
+
     def test_jooble_link_quality(self):
         closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
         known='https://es.jooble.org/jdp/-3492522069121888560'

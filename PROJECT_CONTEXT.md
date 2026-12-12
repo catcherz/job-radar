@@ -77,3 +77,6 @@ Build replacement decision records before deleting old ones, preserve the existi
 
 ## Application default, dashboard shortcuts and legacy cleanup
 Applied is first and default when opening My Applications. Dashboard stat tiles are buttons: all active, new, strong (80+), applied; matching shortcuts reset other filters. Legacy notes (id legacy, no author) can be deleted individually or in Settings with confirmation; cleanup only affects the active local/shared workspace, retaining authored notes and decisions. No SQL change. Verification pending.
+
+## Administrative sector screening
+Exclude administrative customer service when duties explicitly involve utility connections plus contracts/billing, or hotel accommodation operations. Do not infer the industry solely from a title or exclude generic customer support or software support. Jobbydoo is treated as an aggregator label rather than a confirmed employer. Regression: Administrativo/a de Atención al Cliente y Contratación | Tavernes de la Valldigna y Xeraco. Applies offline and to future collection. CI pending.
