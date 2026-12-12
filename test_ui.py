@@ -48,7 +48,9 @@ def main():
                 assert labels==['Need relocation in Spain','Need relocation','Relocation in Spain to verify',''],labels
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
                 assert page.locator("#jobs .new-status").inner_text()=="New"
-                assert page.locator("#jobs .career-track").inner_text()=="Career track:\\nSupport" or page.locator("#jobs .career-track").inner_text()=="Career track: Support"
+                track=page.locator("#jobs .career-track")
+                assert track.locator(".meta").inner_text()=="Career track:"
+                assert track.locator("strong").inner_text()=="Support"
                 assert page.locator("#jobs .keyword-heading").get_by_text("Detected keywords").is_visible()
                 assert page.locator("#jobs .tags").inner_text()=="Jira"
                 page.evaluate("""() => {
