@@ -6,12 +6,16 @@ create table if not exists public.job_radar_dismissals (
  job_title text not null,
  location text not null,
  vacancy_url text not null,
- reason text not null check (reason in ('irrelevant','expired','location','language','salary','duplicate','company','other','unspecified')),
+ reason text not null,
  comment text not null default '' check (char_length(comment)<=2000),
  occurred_at text not null,
  recorded_at timestamptz not null default now(),
  recorded_by uuid references auth.users(id) on delete set null
 );
+-- Update installations created with the original inline reason check too.
+alter table public.job_radar_dismissals
+ drop constraint if exists job_radar_dismissals_reason_check,
+ add constraint job_radar_dismissals_reason_check check (reason in ('irrelevant','expired','location','language','salary','already_applied','duplicate','company','other','unspecified'));
 alter table public.job_radar_dismissals enable row level security;
 revoke all on public.job_radar_dismissals from public, anon, authenticated;
 grant select on public.job_radar_dismissals to authenticated;
@@ -27,7 +31,7 @@ begin
  left(coalesce(rec.value->'job'->>'title',''),1000),
  left(coalesce(rec.value->'job'->>'location',''),500),
  left(coalesce(rec.value->'job'->>'url',''),3000),
- case when ev.value->>'reason' in ('irrelevant','expired','location','language','salary','duplicate','company','other','unspecified') then ev.value->>'reason' else 'unspecified' end,
+ case when ev.value->>'reason' in ('irrelevant','expired','location','language','salary','already_applied','duplicate','company','other','unspecified') then ev.value->>'reason' else 'unspecified' end,
  left(coalesce(ev.value->>'comment',''),2000),left(coalesce(ev.value->>'at',''),64),auth.uid()
  from jsonb_each(new.decisions) rec
  cross join lateral jsonb_array_elements(case when jsonb_typeof(rec.value->'dismissEvents')='array' then rec.value->'dismissEvents' else '[]'::jsonb end) ev
