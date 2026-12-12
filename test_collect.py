@@ -41,4 +41,23 @@ class MatchingTests(unittest.TestCase):
         self.assertIn('confirm it is still open',r['gap'])
         self.assertEqual(r['portal_links'][0]['name'],'Indeed')
 
+    def test_audit_clear_rejection(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Tier III Service Desk Engineer'),NOW,rows,'Test board'))
+        self.assertEqual(rows[0]['code'],'Seniority / specialization')
+        self.assertEqual(rows[0]['source'],'Test board')
+        self.assertFalse(rows[0]['review'])
+    def test_audit_ambiguous_location(self):
+        rows=[]
+        self.assertIsNone(classify(job(location='Remote'),NOW,rows,'Test board'))
+        self.assertEqual(rows[0]['code'],'Location / eligibility')
+        self.assertTrue(rows[0]['review'])
+    def test_audit_ambiguous_role(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Customer Experience Associate'),NOW,rows))
+        self.assertTrue(rows[0]['review'])
+    def test_broad_remote_review(self):
+        self.assertTrue(classify(job(location='Worldwide'),NOW)['needs_review'])
+        self.assertFalse(classify(job(),NOW)['needs_review'])
+
 if __name__=='__main__': unittest.main()
