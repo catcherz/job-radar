@@ -163,18 +163,42 @@ def classify(j,now,rejected=None,feed=None):
     skills=[k for k,p in terms.items() if match(p,t+' '+desc)]
     score=min(96,base+min(18,3*len(skills))+(3 if match(r'\b(junior|l1|first.line|entry.level)\b',t) else 0))
     gaps=[]
-    for name,p in [('automation frameworks','selenium|playwright|cypress|appium'),('infrastructure skills','active directory|entra id|linux administration|intune'),('Spring Boot','spring boot'),('German language','german|deutsch'),('formal testing experience','regression testing|test cases|test plans')]:
-        if match(p,desc):gaps.append(name);score-=4
+    review_gaps=[]
+    # These are signals for review, not proof of mandatory requirements.
+    # A language name on its own in the description can refer to an office or market.
+    languages=r'german|deutsch|alem[aá]n|french|fran[cç]ais|franc[eé]s|dutch|nederlands|neerland[eé]s|polish|polski|polaco|swedish|norwegian|danish|finnish|czech|greek|turkish|arabic|russian|japanese|korean|mandarin|chinese'
+    language_pattern=rf'\b(?:{languages})\s+(?:(?:language|language skills|language level)\s+)?(?:proficiency|skills|fluency|speaking|speaker|native|fluent|c1|c2|b1|b2|required|mandatory)\b|\b(?:fluent|fluency|native|proficiency|proficient|c1|c2|b1|b2|knowledge)\s+(?:in\s+|of\s+|level\s+)?(?:{languages})\b|\b(?:{languages})[- ]speaking\b'
+    lang_matches=[m.group(0) for m in re.finditer(language_pattern,t+' '+desc,re.I)]
+    lang_matches.extend(m.group(0) for m in re.finditer(rf'\b(?:{languages})\b',t,re.I))
+    lang_matches.extend(m.group(0) for m in re.finditer(r'\b(?:italian|italiano)\s+(?:b1|b2|c1|c2|fluent|native|proficiency)|\b(?:b1|b2|c1|c2|fluent|native)\s+(?:in\s+)?(?:italian|italiano)\b|\b(?:portuguese|portugu[eê]s)\s+(?:c1|c2|native)|\b(?:english|ingl[eé]s)\s+(?:c2|native)\b',t+' '+desc,re.I))
+    if lang_matches:
+        review_gaps.append('Language proficiency to verify: '+', '.join(dict.fromkeys(x.strip() for x in lang_matches))[:180])
+        score-=4
+    for name,p in [
+        ('Automation frameworks',r'\b(?:selenium|playwright|cypress|appium|robot framework|test automation|automated testing)\b'),
+        ('IT infrastructure / administration',r'\b(?:active directory|entra id|linux administration|windows server|intune|microsoft 365 administration|office 365 administration|azure administration|network administration|system administration|powershell|jamf|servicenow|itil|ccna)\b'),
+        ('Spring Boot / commercial Java framework experience',r'\b(?:spring boot|spring framework|hibernate|microservices)\b'),
+        ('Formal testing practices or tools',r'\b(?:regression testing|test cases|test plans|test case design|test execution|postman|test management|testrail|xray|zephyr|istqb)\b'),
+        ('Cloud / deployment tools',r'\b(?:aws|amazon web services|azure|google cloud|gcp|kubernetes|docker|terraform|ci/cd|jenkins)\b'),
+        ('Programming or scripting beyond confirmed practical level',r'\b(?:python|typescript|javascript|bash|c#|\.net|node\.js|react|angular|golang|ruby|php)\b'),
+        ('Data analysis or database tools',r'\b(?:advanced sql|sql server|postgresql|mysql|oracle database|database administration|power bi|tableau)\b'),
+        ('Other professional tools or qualifications',r'\b(?:sap|workday|intercom|freshdesk|freshservice|salesforce administration|comptia|security\+|iso 27001)\b'),
+    ]:
+        found=re.search(p,desc,re.I)
+        if found:
+            review_gaps.append(name+' — '+found.group(0))
+            score-=4
+    gaps.extend(review_gaps)
     if cat=='Developer':gaps.insert(0,'Commercial development experience not established')
     if cat=='QA':gaps.insert(0,'Formal commercial QA experience not established')
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
     if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
     if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=9
-    if match(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc): return reject('Language requirement','Description matches rule for a language outside the confirmed profile',re.search(r'\b(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\s+(?:native|fluent|c1|c2|required|mandatory)\b|\b(?:native|fluent|c1|c2)\s+(?:in\s+)?(?:german|french|dutch|polish|swedish|norwegian|danish|finnish)\b',desc,re.I).group(0))
+
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=(not spain and not local and geo.startswith('Remote')) or score<65)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(review_gaps) or (not spain and not local and geo.startswith('Remote')) or score<65,review_gaps=review_gaps)
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
@@ -188,7 +212,8 @@ def main():
                 j=classify(item,now,rejected,name)
                 if j:
                     if j.pop('needs_review',False):
-                        j.update(source=name,code='Fit / eligibility uncertain',reason='Potentially relevant role; review eligibility or requirements before shortlisting',evidence=j['gap'],review=True)
+                        requirement_gaps=j.get('review_gaps',[])
+                        j.update(source=name,code='Skills / language verification' if requirement_gaps else 'Fit / eligibility uncertain',reason='Potentially relevant role with skills or language requirements to verify' if requirement_gaps else 'Potentially relevant role; review eligibility or requirements before shortlisting',evidence='; '.join(requirement_gaps) if requirement_gaps else j['gap'],review=True)
                         rejected.append(j);continue
                     matched+=1
                     existing=results.setdefault(j['id'],j)
@@ -208,7 +233,7 @@ def main():
     seen={k:v for k,v in old.get('seen',{}).items() if v>=cutoff}
     for j in results.values():j['fresh']=j['id'] not in seen;seen[j['id']]=now.isoformat()
     jobs=sorted(results.values(),key=lambda j:(j['score'],j['date'] or ''),reverse=True)[:100]
-    data={'updated':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
+    data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
     (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
     print(f'{len(jobs)} matched listings')

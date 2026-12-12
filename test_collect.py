@@ -24,7 +24,28 @@ class MatchingTests(unittest.TestCase):
         self.assertIsNotNone(classify(job(date='2026-10-01',active_board=True),NOW))
         self.assertIsNone(classify(job(date='2026-10-01'),NOW))
     def test_required_language(self):
-        self.assertIsNone(classify(job(description='Fluent German is required'),NOW))
+        for desc in ['Fluent German is required','German language proficiency','French speaking','Native Dutch']:
+            with self.subTest(desc=desc):
+                result=classify(job(description=desc),NOW)
+                self.assertIsNotNone(result)
+                self.assertTrue(result['needs_review'])
+                self.assertTrue(result['review_gaps'])
+    def test_language_in_title(self):
+        result=classify(job(title='Technical Support Specialist - German'),NOW)
+        self.assertTrue(result['needs_review'])
+    def test_skill_gap_review(self):
+        for desc in ['Experience with Active Directory','Spring Boot is a plus','Knowledge of Selenium','Familiarity with AWS']:
+            with self.subTest(desc=desc):
+                result=classify(job(description=desc),NOW)
+                self.assertTrue(result['needs_review'])
+                self.assertTrue(result['review_gaps'])
+    def test_confirmed_skills_not_reviewed(self):
+        result=classify(job(description='English, Spanish, Portuguese; Zendesk, Jira, Confluence and troubleshooting'),NOW)
+        self.assertFalse(result['needs_review'])
+    def test_unrelated_role_stays_rejected(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Full-Stack Developer',description='German language proficiency'),NOW,rows))
+        self.assertFalse(rows[0]['review'])
     def test_pool(self):
         self.assertIsNone(classify(job(title='Talent Pool: Customer Care Specialist'),NOW))
 
