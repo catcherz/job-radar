@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info, description_fields, DESCRIPTION_LIMIT
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info, description_fields, DESCRIPTION_LIMIT, jooble_url_state, quality_exclusion, apply_quality_gate, apply_snapshot_quality, JoobleChecker
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -313,5 +313,58 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(fields['description_truncated'])
         self.assertLessEqual(len(fields['description']),DESCRIPTION_LIMIT)
         self.assertEqual(description_fields({'description':None})['description'],'')
+
+    def test_explicit_galician_requirement(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='TELEOPERADOR (H/M/X) DE ATENCION AL CLIENTE CON GALLEGO TURNO NOCTURNO TELETRABAJO'),NOW,rows))
+        self.assertEqual(rows[0]['code'],'Language requirement')
+        self.assertFalse(rows[0]['review'])
+        self.assertIsNotNone(quality_exclusion('Customer Support','Se exige nivel alto de gallego.'))
+        self.assertIsNone(quality_exclusion('Customer Support','Gallego valorable, no obligatorio.'))
+        self.assertIsNone(quality_exclusion('Customer Support','Office in Galicia.'))
+
+    def test_logistics_operations_excluded_not_technical_support(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Gestor/A de Atención al Cliente | Sector Logístico'),NOW,rows))
+        self.assertEqual(rows[0]['code'],'Industry mismatch')
+        self.assertIsNone(quality_exclusion('Technical Support for Logistics Software','Troubleshoot the SaaS platform.'))
+
+    def test_jooble_link_quality(self):
+        closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
+        known='https://es.jooble.org/jdp/-3492522069121888560'
+        active='https://es.jooble.org/jdp/123456'
+        self.assertEqual(jooble_url_state(closed),'closed')
+        self.assertEqual(jooble_url_state(known),'closed')
+        self.assertEqual(jooble_url_state(active),'unchecked')
+        self.assertEqual(jooble_url_state('https://es.jooble.org/SearchResult?ukw=support'),'not a vacancy link')
+        self.assertEqual(jooble_url_state('https://jooble.org.evil.example/jdp/123'),'')
+        links=google_job_links({'apply_options':[{'link':active},{'link':'https://jobs.example.com/123'},{'link':closed}]})
+        self.assertEqual([x['url'] for x in links],['https://jobs.example.com/123',active])
+        row={'title':'Support Specialist','url':active}
+        self.assertTrue(apply_quality_gate(row)[3])
+        self.assertFalse(apply_quality_gate({'url':known})[3])
+        row={'url':active,'application_links':[{'url':'https://jobs.example.com/123'}]}
+        self.assertIsNone(apply_quality_gate(row))
+        self.assertEqual(row['url'],'https://jobs.example.com/123')
+
+    def test_jooble_checker_closed_redirect_and_block(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        url='https://es.jooble.org/jdp/123'
+        checker=JoobleChecker()
+        with patch.object(checker.opener,'open',side_effect=HTTPError(url,302,'Moved',{'Location':'/SearchResult?closedJob=True'},None)):
+            self.assertEqual(checker.check(url),'closed')
+        with patch.object(checker.opener,'open',side_effect=HTTPError(url,403,'Forbidden',{},None)):
+            self.assertEqual(checker.check('https://es.jooble.org/jdp/456'),'unverified')
+            self.assertTrue(checker.blocked)
+        self.assertEqual(checker.check('https://es.jooble.org/jdp/789'),'unverified')
+
+    def test_offline_snapshot_gate(self):
+        source={'updated':'original','jobs':[{'title':'Customer Support con gallego','url':'https://example.com/job'},{'title':'Support Specialist','url':'https://es.jooble.org/jdp/123'},{'title':'Customer Support','url':'https://example.com/job2'}],'review':[],'rejected':[]}
+        result=apply_snapshot_quality(source)
+        self.assertEqual(result['updated'],'original')
+        self.assertEqual(len(result['jobs']),1)
+        self.assertEqual(result['review'][0]['code'],'Availability verification')
+        self.assertEqual(result['rejected'][0]['code'],'Language requirement')
 
 if __name__=='__main__': unittest.main()

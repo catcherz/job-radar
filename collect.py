@@ -1,8 +1,8 @@
 import datetime as dt, hashlib, html, json, re, sys, os
 from pathlib import Path
 from html.parser import HTMLParser
-from urllib.request import Request, urlopen
-from urllib.parse import urlparse, urlencode
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from urllib.parse import urlparse, urlencode, parse_qs, urljoin
 from urllib.error import HTTPError
 ROOT=Path(__file__).parent
 UTC=dt.timezone.utc
@@ -111,6 +111,91 @@ def job_portal(url):
     for domain,label in [('linkedin.com','LinkedIn'),('indeed.com','Indeed'),('infojobs.net','InfoJobs')]:
         if host==domain or host.endswith('.'+domain): return label
     return None
+def is_jooble(url):
+    try:
+        p=urlparse(str(url or ''))
+        host=(p.hostname or '').lower()
+        return p.scheme=='https' and not p.username and not p.password and p.port in (None,443) and (host=='jooble.org' or host.endswith('.jooble.org'))
+    except ValueError:return False
+
+# The exact original listing was reported closed by the workspace user.
+KNOWN_CLOSED_JOOBLE_IDS={'-3492522069121888560'}
+def jooble_url_state(url):
+    if not is_jooble(url):return ''
+    p=urlparse(url)
+    if any(v.lower() in ('true','1','yes') for k,values in parse_qs(p.query).items() if k.lower()=='closedjob' for v in values):return 'closed'
+    m=re.fullmatch(r'/jdp/(-?\d+)/?',p.path,re.I)
+    if m and m[1] in KNOWN_CLOSED_JOOBLE_IDS:return 'closed'
+    if not m:return 'not a vacancy link'
+    return 'unchecked'
+
+class NoExternalRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+
+class JoobleChecker:
+    """Bounded, best-effort public URL checks. A 200 response is not proof of an open job."""
+    def __init__(self,limit=20):
+        self.limit=limit
+        self.cache={}
+        self.opener=build_opener(NoExternalRedirect())
+        self.requests=0
+        self.blocked=False
+    def check(self,url):
+        initial=jooble_url_state(url)
+        if initial!='unchecked':return initial
+        p=urlparse(url)
+        key=p.netloc.lower()+p.path
+        if key in self.cache:return self.cache[key]
+        if self.blocked or self.requests>=self.limit:return 'unverified'
+        state='unverified'
+        current=p._replace(query='',fragment='').geturl()
+        for _ in range(3):
+            if self.requests>=self.limit or not is_jooble(current):break
+            self.requests+=1
+            try:
+                req=Request(current,headers={'User-Agent':'PersonalJobRadar/1.0','Accept':'text/html'})
+                with self.opener.open(req,timeout=6) as response:
+                    final=response.geturl()
+                    marker=jooble_url_state(final)
+                    if marker=='closed':state='closed'
+                    elif marker=='not a vacancy link':state='not a vacancy link'
+                    elif response.status==200:state='page reachable'
+                break
+            except HTTPError as e:
+                try:
+                    if e.code in (404,410):state='closed';break
+                    if e.code in (401,403,429):self.blocked=True;break
+                    if e.code in (301,302,303,307,308):
+                        target=urljoin(current,e.headers.get('Location',''))
+                        if not is_jooble(target):break
+                        marker=jooble_url_state(target)
+                        if marker in ('closed','not a vacancy link'):state=marker;break
+                        if target==current:break
+                        current=target
+                        continue
+                    break
+                finally:e.close()
+            except (OSError,ValueError):break
+        self.cache[key]=state
+        return state
+
+def quality_exclusion(title,description):
+    """Exclude explicit unsupported-language and non-target customer-service roles."""
+    t=plain(title); desc=plain(description)
+    gal=r'(?:gallego|galego|galician)'
+    title_lang=rf'\b(?:(?:con|idioma|nivel|dominio de|en|with|fluent in)\s+{gal}|{gal}[- ]speaking|{gal}\s+(?:native|speaker|required|obligatorio|imprescindible))\b'
+    mandatory=rf'\b(?:nivel\s+(?:alto|avanzado|nativo|fluido|[bc][12])\s+de\s+{gal}|(?:dominio|fluidez|conocimiento)\s+(?:alto\s+|avanzado\s+)?(?:de|en)\s+{gal}|(?:se exige|se requiere|requisito imprescindible|imprescindible|obligatorio|required|mandatory|fluent in|native in|proficiency in)\s+(?:el\s+)?{gal}|{gal}\s+(?:es\s+)?(?:imprescindible|obligatorio|required|mandatory|fluent|native))\b'
+    optional=r'\b(?:valorable|deseable|opcional|no imprescindible|no obligatorio|no se requiere|preferred|desirable|optional|not required|a plus|nice to have)\b'
+    if match(title_lang,t) and not match(optional,t):return ('Language requirement','Galician is explicitly requested and is not among the candidate’s confirmed languages',t)
+    for m in re.finditer(mandatory,desc,re.I):
+        context=desc[max(0,m.start()-45):m.end()+45]
+        if not match(optional,context):return ('Language requirement','Galician is explicitly required and is not among the candidate’s confirmed languages',m.group(0))
+    customer=match(r'\b(?:customer (?:support|service|care)|atenci[oó]n al cliente|servicio al cliente|teleoperador(?:a)?|gestor(?:a)? de clientes)\b',t)
+    tech=match(r'\b(?:technical support|it support|soporte t[eé]cnico|soporte inform[aá]tico|help\s?desk|service desk|software|saas|application support|product support|plataforma tecnol[oó]gica)\b',t)
+    logistics=match(r'\b(?:sector log[ií]stic[oa]|logistics (?:sector|customer service|customer support)|(?:customer (?:service|support)|atenci[oó]n al cliente)\s*[-|:/]?\s*(?:in |en )?(?:logistics|log[ií]stica|transporte|paqueter[ií]a|shipping)|paqueter[ií]a|gesti[oó]n de env[ií]os|parcel delivery)\b',t)
+    if customer and logistics and not tech:return ('Industry mismatch','Operational logistics, parcel delivery or shipment support is outside the selected career focus',t)
+    return None
+
 def google_job_links(result):
     """Keep legitimate HTTPS application links, preferring recognized portals."""
     links=[]
@@ -120,9 +205,10 @@ def google_job_links(result):
         try:p=urlparse(u)
         except ValueError:continue
         if p.scheme!='https' or not p.hostname or p.username or p.password or u in seen:continue
+        if is_jooble(u) and jooble_url_state(u) in ('closed','not a vacancy link'):continue
         seen.add(u)
         links.append({'name':job_portal(u) or p.hostname,'url':u,'portal':bool(job_portal(u))})
-    links.sort(key=lambda x:not x['portal'])
+    links.sort(key=lambda x:(is_jooble(x['url']),not x['portal']))
     return links
 
 def indexed_date(value, now):
@@ -183,7 +269,7 @@ def indexed_jobs():
             loc=plain(r.get('location'))
             remote=ext.get('work_from_home') is True or match(r'\b(remote|teletrabajo|work from home|remot[oa])\b',loc+' '+plain(r.get('title')))
             # Never infer Spain eligibility from the query itself.
-            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],indexed=True,workplace_type='Remote' if ext.get('work_from_home') is True else None)
+            yield dict(title=r.get('title'),company=r.get('company_name'),location=loc,remote=remote,url=options[0]['url'],date=indexed_date(ext.get('posted_at'),now),description=r.get('description'),salary=ext.get('salary',''),source=options[0]['name']+' via Google Jobs',portal_links=[{'name':x['name'],'url':x['url']} for x in options if x['portal']],application_links=[{'name':x['name'],'url':x['url']} for x in options if not is_jooble(x['url'])],indexed=True,workplace_type='Remote' if ext.get('work_from_home') is True else None)
     if not completed: raise RuntimeError('No Google Jobs requests succeeded')
     print(f'Google Jobs queries completed: {completed}/{len(queries)}')
 def source_list():
@@ -316,9 +402,12 @@ def classify(j,now,rejected=None,feed=None):
     def reject(code,reason,evidence='',review=False):
         if rejected is not None:
             d=date(j.get('date'))
-            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,**description_fields(j)))
+            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,application_links=j.get('application_links',[]),portal_links=j.get('portal_links',[]),**description_fields(j)))
         return None
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
+    quality=quality_exclusion(t,desc)
+    if quality:return reject(*quality)
+    if jooble_url_state(url) in ('closed','not a vacancy link'):return reject('Vacancy unavailable','Jooble link is closed or is not a specific vacancy',url)
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
     if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',68
     elif match(r'\b(customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|customer success (?:associate|specialist|representative)|atenci[oó]n al cliente|servicio al cliente|servicio de atenci[oó]n|soporte al cliente|teleoperador(?:a|es|as)?|agente de atenci[oó]n|operador(?:a)? de atenci[oó]n|gestor(?:a)? de clientes|asesor(?:a)? de atenci[oó]n|customer service advisor|customer advisor)\b',t):
@@ -422,12 +511,53 @@ def classify(j,now,rejected=None,feed=None):
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review,**description_fields(j))
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),application_links=j.get('application_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review,**description_fields(j))
+def apply_quality_gate(row,checker=None):
+    """Return a screening decision for existing or newly collected listings."""
+    quality=quality_exclusion(row.get('title'),row.get('description'))
+    if quality:return (*quality,False)
+    url=row.get('url') or ''
+    if not is_jooble(url):return None
+    alternatives=[]
+    for link in (row.get('application_links') or [])+(row.get('portal_links') or []):
+        target=link.get('url','')
+        try:p=urlparse(target)
+        except ValueError:continue
+        if p.scheme=='https' and p.hostname and not p.username and not p.password and not is_jooble(target):alternatives.append(link)
+    if alternatives:
+        row['url']=alternatives[0]['url']
+        row['link_status']='alternative link'
+        return None
+    state=jooble_url_state(url)
+    if state=='unchecked':
+        if checker:state=checker.check(url)
+        else:state=row.get('link_status') or 'unverified'
+    row['link_status']=state
+    if state in ('closed','not a vacancy link'):
+        return ('Vacancy unavailable','Jooble listing is closed, removed or redirects to a non-vacancy page',state,False)
+    return ('Availability verification','Jooble is the only application source. Confirm that the vacancy is still open before applying',state,True)
+
+def apply_snapshot_quality(data):
+    """Offline gate for legacy published snapshots. Does not spend API quota or alter timestamps."""
+    jobs=[];review=[];rejected=list(data.get('rejected',[]))
+    for original,was_review in [(x,False) for x in data.get('jobs',[])]+[(x,True) for x in data.get('review',[])]:
+        row=dict(original)
+        decision=apply_quality_gate(row)
+        if decision:
+            code,reason,evidence,needs_review=decision
+            if was_review and row.get('code')!=code and needs_review:
+                # Keep the original eligibility/skill concern alongside availability.
+                evidence='; '.join(x for x in [evidence,row.get('code'),row.get('evidence')] if x)
+            row.update(code=code,reason=reason,evidence=evidence,review=needs_review)
+            (review if needs_review else rejected).append(row)
+        else:(review if was_review else jobs).append(row)
+    return {**data,'jobs':jobs,'review':review,'rejected':rejected}
+
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
     except (OSError,ValueError):old={}
-    results={};statuses=[];success=0;rejected=[]
+    results={};statuses=[];success=0;rejected=[];jooble_checker=JoobleChecker()
     if not os.environ.get('SERPAPI_KEY','').strip(): statuses.append({'name':'Google Jobs (LinkedIn / Indeed / InfoJobs)','status':'Not configured — SERPAPI_KEY required'})
     for name,fn in source_list():
         try:
@@ -435,6 +565,14 @@ def main():
             for item in items:
                 j=classify(item,now,rejected,name)
                 if j:
+                    decision=apply_quality_gate(j,jooble_checker)
+                    if decision:
+                        code,reason,evidence,needs_review=decision
+                        extra=j.get('review_gaps',[])+([j['qa_review']] if j.get('qa_review') else [])
+                        if extra and needs_review:evidence='; '.join([evidence]+extra)
+                        j.update(source=name,code=code,reason=reason,evidence=evidence,review=needs_review)
+                        j.pop('needs_review',None)
+                        rejected.append(j);continue
                     if j.pop('needs_review',False):
                         requirement_gaps=j.get('review_gaps',[])
                         qa_gap=j.get('qa_review','')
@@ -444,10 +582,19 @@ def main():
                     existing=results.setdefault(j['id'],j)
                     links={x['name']:x for x in existing.get('portal_links',[])+j.get('portal_links',[])}
                     existing['portal_links']=list(links.values())
+                    existing['application_links']=list({x['url']:x for x in existing.get('application_links',[])+j.get('application_links',[])}.values())
                     # Keep the more complete available description for an exact matched duplicate.
                     if len(j.get('description',''))>len(existing.get('description','')):
                         for field in ('description','description_truncated','description_source'):
                             existing[field]=j[field]
+            # Also check Jooble URLs on otherwise potentially relevant early-review rows.
+            for row in rejected[before:]:
+                if row.get('review') and row.get('code')!='Availability verification' and is_jooble(row.get('url')):
+                    decision=apply_quality_gate(row,jooble_checker)
+                    if decision:
+                        code,reason,evidence,needs_review=decision
+                        if needs_review:evidence='; '.join(x for x in [evidence,row.get('code'),row.get('evidence')] if x)
+                        row.update(code=code,reason=reason,evidence=evidence,review=needs_review)
             counts={};review_reasons={}
             for row in rejected[before:]:
                 target=review_reasons if row.get('review') else counts
@@ -465,5 +612,6 @@ def main():
     data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
     (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
+    print(f'Jooble availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
     print(f'{len(jobs)} matched listings')
 if __name__=='__main__':main()

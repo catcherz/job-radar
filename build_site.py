@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from collect import apply_snapshot_quality
 
 def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -22,6 +23,7 @@ def build():
     assert data.get("updated"), "Missing update timestamp"
     for field in ("jobs", "sources", "review", "rejected"):
         assert isinstance(data.get(field), list), f"Invalid {field}"
+    data = apply_snapshot_quality(data)
     data_json = json.dumps(data, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
     version = sha(data_json)
     ui = sha(template)
