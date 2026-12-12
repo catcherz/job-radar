@@ -1,0 +1,75 @@
+"""Browser regression smoke tests on the production template and synthetic listings."""
+import json
+import threading
+import tempfile
+from pathlib import Path
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).parent
+sample = {
+    "updated":"2026-12-12T12:00:00+00:00",
+    "sources":[{"name":"Example","status":"OK","fetched":3,"matched":1,"review":1,"rejected":1}],
+    "jobs":[{"id":"test1","company":"Example Co","title":"Customer Support Specialist","location":"Spain","geo":"Remote – Spain/EU","category":"Support","score":82,"cv":"Support EN","skills":["Jira"],"reason":"Relevant experience.","gap":"Confirm shifts.","source":"Example","url":"https://example.com/job1","fresh":True,"date":None}],
+    "review":[{"id":"test2","company":"Example Review","title":"Support Advisor","location":"Ireland","score":80,"cv":"Support EN","category":"Support","source":"Example","url":"https://example.com/job2","code":"Language verification","reason":"Language proficiency to verify","evidence":"Language proficiency to verify: German"}],
+    "rejected":[{"company":"Example Rejected","title":"Full Stack Developer","location":"Spain","source":"Example","url":"https://example.com/job3","code":"Career track","reason":"Outside selected career tracks"}]
+}
+
+def main():
+    with tempfile.TemporaryDirectory() as d:
+        path=Path(d)
+        (path/"index.html").write_text((root/"site/index.html").read_text())
+        (path/"jobs.js").write_text("window.JOB_DATA = "+json.dumps(sample)+";")
+        # No network or provider requests; serve the local fixture only.
+        server=ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory=d))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch()
+                page=browser.new_page(viewport={"width":1440,"height":900})
+                errors=[]
+                page.on("pageerror",lambda e: errors.append(str(e)))
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator("#jobs .job").first.wait_for()
+                assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
+                assert not page.locator("#jobs").get_by_text("Date not available").count()
+                page.locator("#search").fill("unmatched")
+                assert page.locator("#jobs .empty").is_visible()
+                page.locator("#search").fill("")
+                page.locator("#jobs [data-decision=consider]").click()
+                page.locator("#tabReview").click()
+                assert not page.locator("#sourceBreakdown").get_attribute("open")
+                assert page.locator("#auditList .callout.warn").get_by_text("Check your German proficiency").is_visible()
+                page.locator("#auditList [data-decision=applied]").click()
+                page.locator("#tabRejected").click()
+                assert page.locator("#auditList .callout.neutral").is_visible()
+                assert page.locator("#auditList .score").count()==0
+                page.locator("#tabApplications").click()
+                assert page.locator("#trackerConsiderCount").inner_text()=="1"
+                page.locator("#trackerApplied").click()
+                date=page.locator("#trackerResults input[type=date]")
+                date.fill("2025-12-01")
+                assert page.locator("#trackerResults input[type=date]").input_value()=="2025-12-01"
+                page.reload()
+                page.locator("#tabApplications").click()
+                page.locator("#trackerApplied").click()
+                assert page.locator("#trackerResults input[type=date]").input_value()=="2025-12-01"
+                page.get_by_role("button",name="Remove application").click()
+                assert page.locator("#confirmDialog").is_visible()
+                page.locator("#confirmDialog button[value=cancel]").click()
+                assert page.locator("#trackerAppliedCount").inner_text()=="1"
+                page.locator("#tabSettings").click()
+                assert page.locator("#settingsPanel").is_visible()
+                page.locator("#settingsGroup").click()
+                assert page.locator("#groupCompanies").is_checked()==page.locator("#settingsGroup").is_checked()
+                for width in (1440,820,390,360):
+                    page.set_viewport_size({"width":width,"height":900})
+                    for tab in ("tabMatched","tabReview","tabRejected","tabApplications","tabSettings"):
+                        page.locator("#"+tab).click()
+                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),(width,tab)
+                assert not errors,errors
+                browser.close()
+        finally:server.shutdown()
+    print("Dashboard browser smoke tests passed")
+if __name__=="__main__":main()

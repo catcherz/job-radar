@@ -8,6 +8,7 @@ on:
       - 'collect.py'
       - 'test_collect.py'
       - 'build_site.py'
+      - 'test_ui.py'
       - 'site/index.html'
       - '.github/workflows/daily.yml'
   schedule:
@@ -48,6 +49,14 @@ jobs:
           git add state.json site/jobs.js
           git diff --cached --quiet || git commit -m 'Refresh job radar'
           git push
+      - name: Install browser test dependencies
+        if: github.event_name == 'push'
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Test dashboard interactions and responsive layout
+        if: github.event_name == 'push'
+        run: python test_ui.py
       - name: Build cache-safe dashboard
         run: python build_site.py
       - uses: actions/configure-pages@v5
