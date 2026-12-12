@@ -32,9 +32,16 @@ def main():
                 page.on("pageerror",lambda e: errors.append(str(e)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator("#jobs .job").first.wait_for()
+                order=page.evaluate("""() => groupByCompany([
+                    {company:'Same Co',title:'Foreign',score:99,relocation:'required',relocation_region:'EU'},
+                    {company:'Same Co',title:'Madrid',score:95,relocation:'required',relocation_region:'Spain'},
+                    {company:'Same Co',title:'Local',score:85,relocation:'not_required',relocation_region:'Spain'},
+                    {company:'Same Co',title:'Contract',score:75,work_model:'B2B / contractor',relocation:'not_required',relocation_region:'Spain'}
+                ])[0].rows.map(j=>j.title)""")
+                assert order==['Contract','Local','Madrid','Foreign'],order
                 assert page.locator("#jobs .score").get_attribute("aria-label")=="Estimated fit 82 out of 100"
                 assert not page.locator("#jobs").get_by_text("Date not available").count()
-                assert page.locator("#jobs .workplace-badge").inner_text()=="Remote"
+                assert page.locator("#jobs .workplace-badge.remote").inner_text()=="Remote"
                 page.locator("#workplace").select_option("Hybrid")
                 assert page.locator("#jobs .empty").is_visible()
                 page.locator("#workplace").select_option("Remote")
@@ -46,7 +53,8 @@ def main():
                 page.locator("#jobs [data-decision=consider]").click()
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
-                assert page.locator("#auditList .workplace-badge").inner_text()=="Hybrid"
+                assert page.locator("#auditList .workplace-badge.hybrid").inner_text()=="Hybrid"
+                assert page.locator("#auditList .workplace-badge.relocate").inner_text()=="Need relocation"
                 page.locator("#auditWorkplace").select_option("On-site")
                 assert page.locator("#auditList .empty").is_visible()
                 page.locator("#auditWorkplace").select_option("")
@@ -55,7 +63,7 @@ def main():
                 page.locator("#tabRejected").click()
                 assert page.locator("#auditList .callout.neutral").is_visible()
                 assert page.locator("#auditList .score").count()==0
-                assert page.locator("#auditList .workplace-badge").inner_text()=="Not specified"
+                assert page.locator("#auditList .workplace-badge.unknown").inner_text()=="Not specified"
                 page.locator("#tabApplications").click()
                 assert page.locator("#trackerConsiderCount").inner_text()=="1"
                 page.locator("#trackerApplied").click()

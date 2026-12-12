@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -269,5 +269,25 @@ class MatchingTests(unittest.TestCase):
         rows=[]
         classify(job(title='Senior QA Engineer',workplace_type='OnSite'),NOW,rows)
         self.assertEqual(rows[0]['workplace'],'On-site')
+
+    def test_relocation_and_contract_score_preferences(self):
+        base=classify(job(location='Oviedo, Spain',remote=False,workplace_type='OnSite',description=''),NOW)
+        madrid=classify(job(location='Madrid, Spain',remote=False,workplace_type='Hybrid',description=''),NOW)
+        foreign=classify(job(location='Budapest, Hungary',remote=False,workplace_type='OnSite',description='Spanish'),NOW)
+        local_same_skills=classify(job(location='Oviedo, Spain',remote=False,workplace_type='OnSite',description='Spanish'),NOW)
+        contractor=classify(job(location='Oviedo, Spain',remote=False,workplace_type='OnSite',description='Independent contractor'),NOW)
+        self.assertEqual(madrid['relocation'],'required')
+        self.assertEqual(madrid['score'],base['score']-6)
+        self.assertEqual(foreign['relocation'],'required')
+        self.assertEqual(foreign['score'],local_same_skills['score']-12)
+        self.assertEqual(contractor['score'],base['score']+10)
+        self.assertEqual(contractor['b2b_bonus'],10)
+        self.assertFalse(madrid['needs_review'])
+
+    def test_relocation_uncertain_and_remote(self):
+        self.assertEqual(relocation_info('Madrid, Spain','Not specified','Spain – relocation'),('possible','Spain'))
+        self.assertEqual(relocation_info('Madrid, Spain','Remote','Remote – Spain/EU'),('not_required','Spain'))
+        self.assertEqual(relocation_info('Madrid, Spain','Hybrid','Remote – Spain/EU'),('required','Spain'))
+        self.assertEqual(relocation_info('Oviedo','Hybrid','Asturias'),('not_required','Spain'))
 
 if __name__=='__main__': unittest.main()

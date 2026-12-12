@@ -241,15 +241,35 @@ def workplace_format(j):
     if j.get('remote') is True and not match(negative,desc):return 'Remote','Provider remote flag'
     return 'Not specified','No explicit workplace information'
 
+def relocation_info(location, workplace, geo=''):
+    """Relocation preference relative to Asturias, not a new eligibility filter."""
+    local=match(r'\b(?:oviedo|asturias|gij[oó]n|av[ií]l[eé]s)\b',location)
+    spanish_city=match(r'\b(?:madrid|barcelona|valencia|m[aá]laga|sevilla|alicante|bilbao|zaragoza|granada|santander|vigo|galicia)\b',location)
+    spain=spanish_city or match(r'\b(?:spain|españa)\b',location)
+    foreign=match(r'\b(?:portugal|lisbon|porto|ireland|dublin|malta|greece|athens|netherlands|amsterdam|germany|berlin|france|paris|poland|warsaw|czechia|prague|italy|milan|romania|bucharest|bulgaria|sofia|croatia|belgium|brussels|austria|vienna|denmark|sweden|finland|luxembourg|cyprus|estonia|latvia|lithuania|hungary|budapest|slovakia|slovenia|united kingdom|london|united states|canada|australia)\b',location)
+    if local:return 'not_required','Spain'
+    if workplace in ('Hybrid','On-site'):
+        if spanish_city:return 'required','Spain'
+        if spain:return 'possible','Spain'
+        if foreign:return 'required','EU' if geo=='EU – relocation' or not match(r'\b(?:united kingdom|london|united states|canada|australia)\b',location) else 'Other'
+    if geo=='Remote – Spain/EU':return 'not_required','Spain'
+    if workplace=='Remote' and spain:return 'not_required','Spain'
+    if geo=='Spain – relocation':return ('possible' if workplace=='Not specified' or not spanish_city else 'required'),'Spain'
+    if geo=='EU – relocation':return ('possible' if workplace=='Not specified' else 'required'),'EU'
+    if spain:return 'possible','Spain'
+    if foreign:return 'possible','EU' if not match(r'\b(?:united kingdom|london|united states|canada|australia)\b',location) else 'Other'
+    return 'unknown','Unknown'
+
 def classify(j,now,rejected=None,feed=None):
     t=plain(j['title']); desc=plain(j['description']); loc=plain(j['location']); url=j.get('url') or ''
     workplace,workplace_evidence=workplace_format(j)
+    relocation,relocation_region=relocation_info(loc,workplace)
     b2b_signal=contract_signal(t,desc)
     work_model='B2B / contractor' if b2b_signal else 'Not specified'
     def reject(code,reason,evidence='',review=False):
         if rejected is not None:
             d=date(j.get('date'))
-            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence))
+            rejected.append(dict(title=t or '(Untitled)',company=plain(j.get('company')),location=loc or 'Not specified',source=feed or j.get('source','Unknown'),url=url if urlparse(url).scheme=='https' else '',date=d.isoformat() if d else None,code=code,reason=reason,evidence=plain(evidence)[:180],review=review,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region))
         return None
     if urlparse(url).scheme!='https' or not j.get('company') or not t: return reject('Incomplete listing','Missing title, company or valid HTTPS link')
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
@@ -297,6 +317,7 @@ def classify(j,now,rejected=None,feed=None):
     elif eu and (remote or match(r'\b(spanish|español|portuguese|português|relocation)\b',t+' '+desc)): geo='EU – relocation'
     elif b2b_signal and remote and not restricted and not foreign_only and not match(r'\b(?:us|usa|united states|canada|uk|united kingdom|india|australia|latin america|asia|africa)\b',loc):return reject('B2B eligibility','Contractor engagement detected; verify whether working from Spain is allowed',loc+'; '+b2b_signal,review=True)
     else:return reject('Location / eligibility','Location or work arrangement does not satisfy configured Spain/EU rules',loc+'; remote flag: '+str(remote),review=not restricted and (eu or not loc or (remote and not match(r'\b(united states|usa|canada|india|australia|united kingdom|uk|asia|latin america|brazil|mexico|philippines|africa)\b',loc))))
+    relocation,relocation_region=relocation_info(loc,workplace,geo)
     d=date(j['date'])
     if d and not j.get('active_board') and (now-d).total_seconds()>21*86400:return reject('Posting age','Aggregator listing older than 21 days',d.isoformat())
     if match(r'\b(?:talent pool|talent community|future opportunities|general application|open application|speculative application)\b',t):return reject('Not a specific opening','General application or talent pool',t)
@@ -308,7 +329,7 @@ def classify(j,now,rejected=None,feed=None):
     review_gaps=[]
     if b2b_signal:
         gaps.append('Contractor signal: '+b2b_signal+'. Confirm Spain-based invoicing, contract and eligibility.')
-        if b2b_remote:score=min(96,score+4)
+
     tool_gaps=[]
     # These are signals for review, not proof of mandatory requirements.
     # A language name on its own in the description can refer to an office or market.
@@ -342,12 +363,19 @@ def classify(j,now,rejected=None,feed=None):
     if qa_review:gaps.insert(0,'QA experience to verify: '+qa_review)
     if geo.startswith('Remote'):gaps.append('Confirm Spain hiring eligibility')
     if j.get('indexed'): gaps.append('Search-index listing: confirm it is still open on the original site')
-    if 'relocation' in geo: gaps.append('Relocation or local work required; verify with employer');score-=4
+    # Preferences alter ranking, not the underlying experience/skills assessment.
+    # Preserve the existing review threshold using the previous preference weights.
+    screening_score=score+(4 if b2b_remote else 0)-(4 if 'relocation' in geo else 0)
+    b2b_bonus=10 if b2b_signal else 0
+    relocation_penalty=(6 if relocation_region=='Spain' else 12) if relocation=='required' else (3 if relocation_region=='Spain' else 6) if relocation=='possible' else 0
+    if relocation=='required':gaps.append('Need relocation or residence outside Asturias; confirm the location requirement.')
+    elif relocation=='possible':gaps.append('Relocation to verify: work location or residence requirements are not fully established.')
+    score=min(100,max(0,score+b2b_bonus-relocation_penalty))
 
     reason={'Support':'Relevant commercial technical/customer support experience.','QA':'Transferable commercial bug reproduction and defect escalation experience.','Developer':'Relevant academic Java/API project and technical support background.'}[cat]
     cv={'Support':'Support ES' if match('soporte|atenci[oó]n|servicio al cliente|teleoperador|gestor[a]? de clientes|t[eé]cnico',t) else 'Support EN','QA':'QA EN','Developer':'Developer EN'}[cat]
     key=hashlib.sha256((plain(j['company'])+'|'+t+'|'+loc).casefold().encode()).hexdigest()[:20]
-    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
+    return dict(id=key,title=t,company=plain(j['company']),location=loc,geo=geo,category=cat,date=d.isoformat() if d else None,url=url,salary=plain(j.get('salary')),source=j['source'],score=max(0,score),skills=skills,reason=reason,gap='; '.join(gaps) or 'Review full mandatory requirements.',cv=cv,portal_links=j.get('portal_links',[]),indexed=bool(j.get('indexed')),needs_review=bool(qa_review) or bool(review_gaps) or (not spain and not local and not (b2b_remote and (explicit_spain or international or match(r'\b(?:worldwide|anywhere|global)\b',loc))) and geo.startswith('Remote')) or screening_score<60,work_model=work_model,contract_evidence=b2b_signal,workplace=workplace,workplace_evidence=workplace_evidence,relocation=relocation,relocation_region=relocation_region,b2b_bonus=b2b_bonus,relocation_penalty=relocation_penalty,review_gaps=review_gaps,tool_gaps=tool_gaps,qa_review=qa_review)
 def main():
     now=dt.datetime.now(UTC); state=ROOT/'state.json'
     try:old=json.loads(state.read_text())
