@@ -30,6 +30,53 @@ class MatchingTests(unittest.TestCase):
                 self.assertIsNotNone(result)
                 self.assertTrue(result['needs_review'])
                 self.assertTrue(result['review_gaps'])
+    def test_explicit_specialist_requirements(self):
+        technician = 'Bilingual Level 2 IT Technician'
+        developer = 'Power Automate Developer & Integration Support Specialist'
+        cases = [
+            (technician, 'Customer-oriented Level 2 IT Technician fluent in both French and English.', 'Language requirement'),
+            (technician, 'Professional fluency in both French and English.', 'Language requirement'),
+            ('Support Agent', 'Fluent in English and German required.', 'Language requirement'),
+            ('Soporte técnico', 'Se requiere fluidez en inglés y francés.', 'Language requirement'),
+            (developer, 'At least 5 years of experience in software development, business automation or application support.', 'Experience requirement'),
+            ('Developer & Support Specialist', '3+ years of professional experience in Java development.', 'Experience requirement'),
+            ('Desarrollador y soporte', 'Mínimo de 4 años de experiencia en desarrollo de software.', 'Experience requirement'),
+        ]
+        for title, description, code in cases:
+            with self.subTest(description=description):
+                item = job(title=title, description=description)
+                rejected = []
+                self.assertIsNone(classify(item, NOW, rejected))
+                self.assertEqual(rejected[0]['code'], code)
+                self.assertFalse(rejected[0]['review'])
+                self.assertIn(rejected[0]['evidence'], description)
+                for bucket in ['jobs', 'review']:
+                    result = apply_snapshot_quality({bucket: [item]})
+                    self.assertEqual(result['rejected'][0]['code'], code)
+                    self.assertEqual(result, apply_snapshot_quality(result))
+
+    def test_compatible_and_optional_requirements(self):
+        for title, desc in [
+            ('AI Agent Tester', 'Approximately 2–3 years of professional experience.'),
+            ('Technical Support Specialist', 'Fluent in both English and Spanish.'),
+            ('Support Agent', 'Fluent in both French and English preferred.'),
+            ('Support Agent', 'Fluency in both English and French is not required.'),
+            ('Support Agent', 'Fluent in English and French or Spanish.'),
+            ('Developer & Support Specialist', 'At least 5 years of experience in software development preferred.'),
+            ('Developer & Support Specialist', 'At least 3 years of experience in customer support.'),
+            ('Developer & Support Specialist', 'Minimum 1.5 years of experience in software development.'),
+            ('Technical Support Specialist', 'At least 5 years of experience in application support.'),
+        ]:
+            with self.subTest(desc=desc):
+                item = job(title=title,description=desc)
+                self.assertIsNone(apply_quality_gate(item))
+                result = classify(item,NOW)
+                self.assertIsNotNone(result)
+                if 'or Spanish' in desc:
+                    self.assertTrue(result['needs_review'])
+                else:
+                    self.assertFalse(result['needs_review'])
+
     def test_language_in_title(self):
         result=classify(job(title='Technical Support Specialist - German'),NOW)
         self.assertTrue(result['needs_review'])

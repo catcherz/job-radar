@@ -253,9 +253,46 @@ def spanish_support_screen(title, description):
         return ('Role verification', 'Check whether the main duty is administration or customer support', evidence or t, True)
     return None
 
+LANGUAGE_NAMES = r'german|deutsch|alem[aá]n|french|fran[cç]ais|franc[eé]s|dutch|nederlands|neerland[eé]s|polish|polski|polaco|swedish|norwegian|danish|finnish|czech|greek|turkish|arabic|russian|japanese|korean|mandarin|chinese'
+PAIR_LANGUAGE = rf'(?:{LANGUAGE_NAMES}|italian|italiano|english|ingl[eé]s|spanish|espa[nñ]ol|portuguese|portugu[eê]s)'
+LANGUAGE_PAIR = re.compile(
+    rf'\b(?:fluent in|fluency in|proficient in|proficiency in|bilingual in|fluidez en|dominio de|biling[uü]e en) '
+    rf'(?:both )?({PAIR_LANGUAGE})\s*(?:and|&|y|e)\s*({PAIR_LANGUAGE})\b', re.I)
+DEV_EXPERIENCE = re.compile(
+    r'\b(?P<minimum>at least |minimum (?:of )?|m[ií]nimo (?:de )?)?'
+    r'(?<![\d.–-])(?:[3-9]|[1-9]\d+)(?P<plus>\+)? (?:years?|a[nñ]os) '
+    r'(?:(?:of|de) )?(?:(?:professional|commercial) )?'
+    r'(?:(?:experience (?:in|with)|experiencia (?:profesional )?en) )?'
+    r'(?:software development|java development|desarrollo de software|desarrollo java)\b', re.I)
+OPTIONAL = re.compile(
+    r'\b(?:preferred|preferably|optional|a plus|an advantage|nice[- ]to[- ]have|desirable|bonus|'
+    r'not (?:required|mandatory|necessary|essential|a requirement)|no need|do not require|not have to|need not|not fluent|'
+    r'valorable|opcional|deseable|no (?:es )?(?:obligatorio|imprescindible)|no se requiere)\b', re.I)
+
+
+def specialist_exclusion(title, description):
+    """Check explicit prerequisites before scoring, including on saved snapshots."""
+    developer = match(r'\b(?:developer|desarrollador(?:a)?|software engineer|programador(?:a)?)\b', title)
+    for clause in re.split(r'(?<!\d)\.|\.(?!\d)|[;!?\n•]', title+'\n'+description):
+        if OPTIONAL.search(clause):
+            continue
+        for pair in LANGUAGE_PAIR.finditer(clause):
+            if match(r'\b(?:or|o|either|cualquiera)\b', clause):
+                continue
+            if match(rf'\b(?:{LANGUAGE_NAMES}|italian|italiano)\b', pair.group()):
+                return ('Language requirement', 'Joint fluency requires a language outside the confirmed profile', pair.group())
+        if developer and not match(r'\b(?:up to|less than|hasta|menos de)\b', clause):
+            years = DEV_EXPERIENCE.search(clause)
+            if years and (years['minimum'] or years['plus'] or match(r'\b(?:required|mandatory|must have|imprescindible)\b', clause)):
+                return ('Experience requirement', 'Developer role requires at least three years of specialized experience', years.group())
+    return None
+
+
 def quality_exclusion(title,description):
     """Exclude explicit unsupported-language and non-target support roles."""
     t=plain(title); desc=plain(description)
+    specialist=specialist_exclusion(t,desc)
+    if specialist:return specialist
     gal=r'(?:gallego|galego|galician)'
     title_lang=rf'\b(?:(?:con|idioma|nivel|dominio de|en|with|fluent in)\s+{gal}|{gal}[- ]speaking|{gal}\s+(?:native|speaker|required|obligatorio|imprescindible))\b'
     mandatory=rf'\b(?:nivel\s+(?:alto|avanzado|nativo|fluido|[bc][12])\s+de\s+{gal}|(?:dominio|fluidez|conocimiento)\s+(?:alto\s+|avanzado\s+)?(?:de|en)\s+{gal}|(?:se exige|se requiere|requisito imprescindible|imprescindible|obligatorio|required|mandatory|fluent in|native in|proficiency in)\s+(?:el\s+)?{gal}|{gal}\s+(?:es\s+)?(?:imprescindible|obligatorio|required|mandatory|fluent|native))\b'
@@ -565,9 +602,14 @@ def classify(j,now,rejected=None,feed=None):
     tool_gaps=[]
     # These are signals for review, not proof of mandatory requirements.
     # A language name on its own in the description can refer to an office or market.
-    languages=r'german|deutsch|alem[aá]n|french|fran[cç]ais|franc[eé]s|dutch|nederlands|neerland[eé]s|polish|polski|polaco|swedish|norwegian|danish|finnish|czech|greek|turkish|arabic|russian|japanese|korean|mandarin|chinese'
+    languages=LANGUAGE_NAMES
     language_pattern=rf'\b(?:{languages})\s+(?:(?:language|language skills|language level)\s+)?(?:proficiency|skills|fluency|speaking|speaker|native|fluent|c1|c2|b1|b2|required|mandatory)\b|\b(?:fluent|fluency|native|proficiency|proficient|c1|c2|b1|b2|knowledge)\s+(?:in\s+|of\s+|level\s+)?(?:{languages})\b|\b(?:{languages})[- ]speaking\b'
     lang_matches=[m.group(0) for m in re.finditer(language_pattern,t+' '+desc,re.I)]
+    # Ambiguous alternatives should be reviewed even if the second language comes last.
+    for clause in re.split(r'[.;!?•]', t+'. '+desc):
+        if not OPTIONAL.search(clause):
+            lang_matches.extend(pair.group() for pair in LANGUAGE_PAIR.finditer(clause)
+                                if match(rf'\b(?:{LANGUAGE_NAMES}|italian|italiano)\b', pair.group()))
     lang_matches.extend(m.group(0) for m in re.finditer(rf'\b(?:{languages})\b',t,re.I))
     lang_matches.extend(m.group(0) for m in re.finditer(r'\b(?:italian|italiano)\s+(?:b1|b2|c1|c2|fluent|native|proficiency)|\b(?:b1|b2|c1|c2|fluent|native)\s+(?:in\s+)?(?:italian|italiano)\b|\b(?:portuguese|portugu[eê]s)\s+(?:c1|c2|native)|\b(?:english|ingl[eé]s)\s+(?:c2|native)\b',t+' '+desc,re.I))
     if lang_matches:
