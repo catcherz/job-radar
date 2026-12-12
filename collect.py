@@ -129,6 +129,30 @@ def jooble_url_state(url):
     if not m:return 'not a vacancy link'
     return 'unchecked'
 
+def is_trabajo(url):
+    try:
+        p=urlparse(str(url or ''))
+        host=(p.hostname or '').lower()
+        return p.scheme=='https' and not p.username and not p.password and p.port in (None,443) and (host=='trabajo.org' or host.endswith('.trabajo.org'))
+    except ValueError:return False
+
+# Exact original URL reported unavailable; do not infer that other URLs for the role are closed.
+KNOWN_UNAVAILABLE_TRABAJO_PATHS={'/oferta-5647-88b8b6becb222c2085c4c24dfe16b85a'}
+def trabajo_url_state(url):
+    if not is_trabajo(url):return ''
+    path=urlparse(url).path.rstrip('/').lower()
+    if path in KNOWN_UNAVAILABLE_TRABAJO_PATHS:return 'reported unavailable'
+    if not re.fullmatch(r'/oferta-\d+-[a-f0-9]+',path):return 'not a vacancy link'
+    return 'unchecked'
+
+def checked_provider(url):
+    if is_jooble(url):return 'Jooble'
+    if is_trabajo(url):return 'Trabajo.org'
+    return ''
+
+def checked_url_state(url):
+    return jooble_url_state(url) or trabajo_url_state(url)
+
 class NoExternalRedirect(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):return None
 
@@ -141,25 +165,26 @@ class JoobleChecker:
         self.requests=0
         self.blocked=False
     def check(self,url):
-        initial=jooble_url_state(url)
+        initial=checked_url_state(url)
         if initial!='unchecked':return initial
         p=urlparse(url)
+        provider=checked_provider(url)
         key=p.netloc.lower()+p.path
         if key in self.cache:return self.cache[key]
         if self.blocked or self.requests>=self.limit:return 'unverified'
         state='unverified'
         current=p._replace(query='',fragment='').geturl()
         for _ in range(3):
-            if self.requests>=self.limit or not is_jooble(current):break
+            if self.requests>=self.limit or checked_provider(current)!=provider:break
             self.requests+=1
             try:
                 req=Request(current,headers={'User-Agent':'PersonalJobRadar/1.0','Accept':'text/html'})
                 with self.opener.open(req,timeout=6) as response:
                     final=response.geturl()
-                    marker=jooble_url_state(final)
-                    if marker=='closed':state='closed'
+                    marker=checked_url_state(final) if checked_provider(final)==provider else ''
+                    if marker in ('closed','reported unavailable'):state=marker
                     elif marker=='not a vacancy link':state='not a vacancy link'
-                    elif response.status==200:state='page reachable'
+                    elif response.status==200 and marker=='unchecked':state='page reachable'
                 break
             except HTTPError as e:
                 try:
@@ -167,9 +192,9 @@ class JoobleChecker:
                     if e.code in (401,403,429):self.blocked=True;break
                     if e.code in (301,302,303,307,308):
                         target=urljoin(current,e.headers.get('Location',''))
-                        if not is_jooble(target):break
-                        marker=jooble_url_state(target)
-                        if marker in ('closed','not a vacancy link'):state=marker;break
+                        if checked_provider(target)!=provider:break
+                        marker=checked_url_state(target)
+                        if marker in ('closed','not a vacancy link','reported unavailable'):state=marker;break
                         if target==current:break
                         current=target
                         continue
@@ -235,7 +260,7 @@ def google_job_links(result):
         if is_jooble(u) and jooble_url_state(u) in ('closed','not a vacancy link'):continue
         seen.add(u)
         links.append({'name':job_portal(u) or p.hostname,'url':u,'portal':bool(job_portal(u))})
-    links.sort(key=lambda x:(is_jooble(x['url']),not x['portal']))
+    links.sort(key=lambda x:(bool(checked_provider(x['url'])),not x['portal']))
     return links
 
 def indexed_date(value, now):
@@ -544,25 +569,26 @@ def apply_quality_gate(row,checker=None):
     quality=quality_exclusion(row.get('title'),row.get('description'))
     if quality:return (*quality,False)
     url=row.get('url') or ''
-    if not is_jooble(url):return None
+    provider=checked_provider(url)
+    if not provider:return None
     alternatives=[]
     for link in (row.get('application_links') or [])+(row.get('portal_links') or []):
         target=link.get('url','')
         try:p=urlparse(target)
         except ValueError:continue
-        if p.scheme=='https' and p.hostname and not p.username and not p.password and not is_jooble(target):alternatives.append(link)
+        if p.scheme=='https' and p.hostname and not p.username and not p.password and not checked_provider(target):alternatives.append(link)
     if alternatives:
         row['url']=alternatives[0]['url']
         row['link_status']='alternative link'
         return None
-    state=jooble_url_state(url)
+    state=checked_url_state(url)
     if state=='unchecked':
         if checker:state=checker.check(url)
         else:state=row.get('link_status') or 'unverified'
     row['link_status']=state
-    if state in ('closed','not a vacancy link'):
-        return ('Vacancy unavailable','Jooble listing is closed, removed or redirects to a non-vacancy page',state,False)
-    return ('Availability verification','Jooble is the only application source. Confirm that the vacancy is still open before applying',state,True)
+    if state in ('closed','not a vacancy link','reported unavailable'):
+        return ('Vacancy unavailable',provider+' link is closed, reported unavailable or not a specific vacancy',state,False)
+    return ('Availability verification',provider+' is the application source. Confirm that the vacancy is still open before applying',state,True)
 
 def apply_snapshot_quality(data):
     """Offline gate for legacy published snapshots. Does not spend API quota or alter timestamps."""
@@ -620,7 +646,7 @@ def main():
                             existing[field]=j[field]
             # Also check Jooble URLs on otherwise potentially relevant early-review rows.
             for row in rejected[before:]:
-                if row.get('review') and row.get('code')!='Availability verification' and is_jooble(row.get('url')):
+                if row.get('review') and row.get('code')!='Availability verification' and checked_provider(row.get('url')):
                     decision=apply_quality_gate(row,jooble_checker)
                     if decision:
                         code,reason,evidence,needs_review=decision
@@ -643,6 +669,6 @@ def main():
     data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
     (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
-    print(f'Jooble availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
+    print(f'Jooble / Trabajo.org availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
     print(f'{len(jobs)} matched listings')
 if __name__=='__main__':main()

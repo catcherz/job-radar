@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info, description_fields, DESCRIPTION_LIMIT, jooble_url_state, quality_exclusion, apply_quality_gate, apply_snapshot_quality, JoobleChecker
+from collect import classify, UTC, indexed_date, job_portal, google_job_links, search_queries, workplace_format, relocation_info, description_fields, DESCRIPTION_LIMIT, jooble_url_state, quality_exclusion, apply_quality_gate, apply_snapshot_quality, JoobleChecker, trabajo_url_state
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -358,6 +358,26 @@ class MatchingTests(unittest.TestCase):
             self.assertEqual(checker.check('https://es.jooble.org/jdp/456'),'unverified')
             self.assertTrue(checker.blocked)
         self.assertEqual(checker.check('https://es.jooble.org/jdp/789'),'unverified')
+
+    def test_trabajo_availability(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        reported='https://es.trabajo.org/oferta-5647-88b8b6becb222c2085c4c24dfe16b85a?utm_source=google_jobs_apply'
+        other='https://es.trabajo.org/oferta-5136-88b8b6becb222c2085c4c24dfe16b85a'
+        self.assertEqual(trabajo_url_state(reported),'reported unavailable')
+        self.assertEqual(trabajo_url_state(other),'unchecked')
+        self.assertEqual(trabajo_url_state('https://trabajo.org.evil.example/oferta-1-abcd'),'')
+        self.assertEqual(apply_quality_gate({'url':reported})[0],'Vacancy unavailable')
+        self.assertTrue(apply_quality_gate({'url':other})[3])
+        checker=JoobleChecker(limit=1)
+        with patch.object(checker.opener,'open',side_effect=HTTPError(other,404,'Not Found',{},None)):
+            self.assertEqual(apply_quality_gate({'url':other},checker)[0],'Vacancy unavailable')
+        self.assertEqual(checker.requests,1)
+        self.assertEqual(checker.check('https://es.jooble.org/jdp/123'),'unverified')
+        data=apply_snapshot_quality({'jobs':[{'url':reported},{'url':other}]})
+        self.assertEqual(data['jobs'],[])
+        self.assertEqual(data['rejected'][0]['code'],'Vacancy unavailable')
+        self.assertEqual(data['review'][0]['code'],'Availability verification')
 
     def test_offline_snapshot_gate(self):
         source={'updated':'original','jobs':[{'title':'Customer Support con gallego','url':'https://example.com/job'},{'title':'Support Specialist','url':'https://es.jooble.org/jdp/123'},{'title':'Customer Support','url':'https://example.com/job2'}],'review':[],'rejected':[]}

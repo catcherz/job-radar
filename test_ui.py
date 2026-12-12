@@ -39,6 +39,11 @@ def main():
                     {company:'Same Co',title:'Contract',score:75,work_model:'B2B / contractor',relocation:'not_required',relocation_region:'Spain'}
                 ])[0].rows.map(j=>j.title)""")
                 assert order==['Contract','Local','Madrid','Foreign'],order
+                assert page.evaluate("""() => groupByCompany([
+                    {company:'Jobleads',title:'A'},{company:'JobLeads',title:'B'},
+                    {company:'Real employer',title:'C'},{company:'real employer',title:'D'}
+                ]).map(g=>g.rows.length)""")==[1,1,2]
+                assert page.evaluate("""() => jobHeader({company:'Jobleads',title:'A'}).querySelector('.vacancy-company strong').textContent""")=="Employer not specified"
                 labels=page.evaluate("""() => [
                     relocationLabel({relocation:'required',relocation_region:'Spain'}),
                     relocationLabel({relocation:'required',relocation_region:'EU'}),

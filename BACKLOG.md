@@ -38,3 +38,7 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 
 ## Unified card layout verification
 - [ ] Verify company frame and named footer, expanded rows, independent location and vertical status order across all vacancy views and mobile widths; CI pending.
+
+## Aggregator and Trabajo.org regressions
+- [ ] Verify reported Trabajo.org URL is absent from Matched Jobs and listed as unavailable where present; other unverified Trabajo.org-only URLs appear in Human Verification.
+- [ ] Verify unrelated JobLeads labels render separately as employer not specified; named employers still group. Check real employer metadata before adding extraction rules.

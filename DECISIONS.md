@@ -47,3 +47,6 @@ Show the highest-fit matched vacancy per company by default; disclose the remain
 
 ## D12 — Unified company and vacancy layout
 Use a common company heading for grouped cards, separate location below title, vertical status tags in consistent order and separate New status above title. Expand additional vacancies inside the same company frame; identify the company in the toggle. Apply header across all vacancy views and group frame across grouped matched/review/rejected views; preserve audit ordering and lazy batches, filters, scores and decisions.
+
+## D13 — Aggregator labels and Trabajo.org links
+Do not group unrelated vacancies by a known aggregator name; retain source attribution and raw identity, without guessing employers. A user-reported unavailable Trabajo.org path is excluded unless an existing non-checked-provider alternative is available. Other Trabajo.org links require availability verification unless a specific closure is established. Use the existing shared request cap, stop on blocks, no external redirects, no additional paid API calls. Do not equate HTTP 200 with an open job.

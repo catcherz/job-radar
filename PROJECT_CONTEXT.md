@@ -56,3 +56,6 @@ Matched company groups show the highest Estimated fit first and disclose remaini
 
 ## Unified vacancy layout (2026-12-12)
 Shared job header across matched, audit and tracker views: company first, New above title, separate location, vertical work format/relocation/contract statuses, CV and date metadata. Company groups have one enclosing card with company identity, additional vacancies and named expand/collapse footer. Matched groups use descending fit; audit retains existing priority order and bounded lazy batches. UI-only change; verification pending.
+
+## Aggregator identity and Trabajo.org availability
+Treat exact aggregator-only company labels (JobLeads, Jooble, Trabajo.org) as unknown employers for display and grouping, retaining raw data/IDs. Extend bounded Jooble URL checker to Trabajo.org using the same total 20 HTTP request budget. Reported unavailable exact Trabajo.org path is screened offline; other unchecked/reachable Trabajo.org-only links go to review. Verification pending.
