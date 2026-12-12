@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from collect import classify, UTC
+from collect import classify, UTC, indexed_date, job_portal
 
 NOW=dt.datetime(2026,12,12,tzinfo=UTC)
 def job(**kw):
@@ -27,5 +27,18 @@ class MatchingTests(unittest.TestCase):
         self.assertIsNone(classify(job(description='Fluent German is required'),NOW))
     def test_pool(self):
         self.assertIsNone(classify(job(title='Talent Pool: Customer Care Specialist'),NOW))
+
+    def test_portal_domains(self):
+        self.assertEqual(job_portal('https://es.linkedin.com/jobs/view/123'),'LinkedIn')
+        self.assertEqual(job_portal('https://es.indeed.com/viewjob?jk=123'),'Indeed')
+        self.assertEqual(job_portal('https://www.infojobs.net/oferta/of-i123'),'InfoJobs')
+        self.assertIsNone(job_portal('https://linkedin.com.example.org/'))
+    def test_index_date(self):
+        self.assertEqual(indexed_date('2 days ago',NOW),'2026-12-10T00:00:00+00:00')
+        self.assertIsNone(indexed_date('unknown',NOW))
+    def test_indexed_link(self):
+        r=classify(job(indexed=True,portal_links=[{'name':'Indeed','url':'https://es.indeed.com/viewjob?jk=123'}]),NOW)
+        self.assertIn('confirm it is still open',r['gap'])
+        self.assertEqual(r['portal_links'][0]['name'],'Indeed')
 
 if __name__=='__main__': unittest.main()
