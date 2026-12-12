@@ -224,4 +224,28 @@ class MatchingTests(unittest.TestCase):
         self.assertIsNone(classify(job(title='Teleoperador de televenta'),NOW,rows))
         self.assertFalse(rows[0]['review'])
 
+    def test_b2b_spain_remote(self):
+        result=classify(job(description='Independent contractor. Work from Spain.'),NOW)
+        self.assertEqual(result['work_model'],'B2B / contractor')
+        self.assertFalse(result['needs_review'])
+
+    def test_b2b_worldwide_remote(self):
+        result=classify(job(location='Worldwide',description='Independent contractor. Work from anywhere.'),NOW)
+        self.assertEqual(result['geo'],'Remote – Spain/EU')
+        self.assertFalse(result['needs_review'])
+
+    def test_b2b_europe_review(self):
+        result=classify(job(location='Europe',description='B2B contract'),NOW)
+        self.assertEqual(result['work_model'],'B2B / contractor')
+        self.assertTrue(result['needs_review'])
+
+    def test_b2b_customers_not_contract(self):
+        result=classify(job(description='Provide support for B2B customers and clients.'),NOW)
+        self.assertEqual(result['work_model'],'Not specified')
+
+    def test_b2b_us_only_excluded(self):
+        rows=[]
+        self.assertIsNone(classify(job(location='United States',description='Independent contractor. US only.'),NOW,rows))
+        self.assertFalse(rows[0]['review'])
+
 if __name__=='__main__': unittest.main()

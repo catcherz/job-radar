@@ -16,3 +16,6 @@ Code pushes deploy the interface using the existing search snapshot; they do not
 
 ## Customer Support search priority
 The daily Google Jobs search uses six requests: three customer-service searches (remote, general, and rotating English/Portuguese terms), one Asturias technical-support search, one rotating technical-support query, and one alternating junior QA/Java query. Customer-facing support roles receive a higher baseline fit score than technical support. Other feeds still search all configured tracks every day. New Spanish query variants are experimental until actual results are checked.
+
+## B2B / contractor opportunities
+Explicit contractor or freelance wording is tagged separately from customer-facing B2B experience. Spain-compatible remote contractor roles receive a modest fit boost. International eligibility and actual contract/invoicing terms still require confirmation. Two experimental Spanish contractor queries rotate within the existing six-request daily budget; ordinary employment remains eligible.
