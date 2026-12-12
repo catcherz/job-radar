@@ -228,6 +228,23 @@ def main():
                         page.locator("#"+tab).click()
                         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),(width,tab)
                 assert not errors,errors
+                # Bulk dismissal records the reason without creating applications.
+                pair=[dict(sample["jobs"][0],id=f"pair{i}",title=f"Support {i}",
+                           url=f"https://example.com/pair{i}") for i in range(2)]
+                (path/"jobs.js").write_text("window.JOB_DATA = "+json.dumps(dict(sample,jobs=pair))+";")
+                bulk=browser.new_page()
+                bulk.set_default_timeout(4000)
+                bulk.goto(page.url)
+                bulk.locator("#jobs .company-menu summary").first.click()
+                bulk.get_by_text("Dismiss all current vacancies",exact=True).first.click()
+                bulk.locator("#dismissReason").select_option(label="Already applied")
+                bulk.locator("#dismissDialog button[value=confirm]").click()
+                bulk.wait_for_function("data.jobs.every(j=>decisionFor(j)==='dismiss')")
+                bulk.reload()
+                bulk.locator("#tabDismissed").click()
+                bulk.locator("#dismissedReason").select_option(label="Already applied")
+                assert bulk.locator("#dismissedResults .decision-status").all_text_contents()==["Dismissed · Already applied"]*2
+                assert bulk.locator("#applied").inner_text()=="0"
                 browser.close()
         finally:server.shutdown()
     print("Dashboard browser smoke tests passed")

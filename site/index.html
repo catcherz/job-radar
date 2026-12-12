@@ -152,7 +152,7 @@ function renderExcludedCompanies(){
     if(!records.length){root.append(el('p','No excluded companies.','meta'));return}
     for(const [key,r] of records){const row=el('div',undefined,'settings-item'),restore=el('button','Remove exclusion');restore.type='button';restore.onclick=()=>{if(!storageFailure)loadDecisions();delete decisions[key];persist();refreshView();notify('Company restored')};row.append(el('strong',r.job.company),restore);root.append(row)}
 }
-const dismissReasons={irrelevant:'Not relevant to my experience',expired:'Vacancy no longer available',location:'Location / work format mismatch',language:'Language requirements',salary:'Salary / contract conditions',duplicate:'Duplicate vacancy',company:'Not interested in this company',other:'Other',unspecified:'No reason specified'};
+const dismissReasons={irrelevant:'Not relevant to my experience',expired:'Vacancy no longer available',location:'Location / work format mismatch',language:'Language requirements',salary:'Salary / contract conditions',already_applied:'Already applied',duplicate:'Duplicate vacancy',company:'Not interested in this company',other:'Other',unspecified:'No reason specified'};
 function askDismiss(title){
     const dlg=$('dismissDialog');$('dismissTarget').textContent=title;$('dismissReason').value='';$('dismissComment').value='';dlg.returnValue='cancel';
     return new Promise(resolve=>{dlg.addEventListener('close',()=>resolve(dlg.returnValue==='confirm'?{reason:$('dismissReason').value||'unspecified',comment:$('dismissComment').value.trim().slice(0,2000)}:null),{once:true});dlg.showModal()});

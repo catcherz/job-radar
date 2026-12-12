@@ -46,6 +46,8 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 ## Hospitality operations regression
 - [ ] Verify the reported hotel operations/maintenance listing moves to Rejected in the existing snapshot and hotel software support remains eligible. Review any false positives from operational titles with hospitality context.
 
+- [ ] Verify 2b70cd1 in Chromium and the Supabase dismissal log after migration.
+
 ## Supabase setup and verification
 - [ ] Run setup SQL, create two users, disable public signup, allowlist their UIDs; verify unauthorized users and anon cannot read or write.
 - [ ] Verify login, sign-out, local import, note persistence, two-device sync, simultaneous edits/deletes, offline recovery, session expiry and mobile layout. Automated local tests added; real database not yet configured or tested.
