@@ -25,6 +25,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -41,10 +43,23 @@ jobs:
           git add state.json site/jobs.js
           git diff --cached --quiet || git commit -m 'Refresh job radar'
           git push
+      - name: Build cache-safe dashboard
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          shutil.copytree('site', '_site', dirs_exist_ok=True)
+          index = Path('_site/index.html')
+          html = index.read_text(encoding='utf-8')
+          data = Path('_site/jobs.js').read_text(encoding='utf-8')
+          marker = '<script src="jobs.js"></script>'
+          assert marker in html, 'Missing data script tag'
+          index.write_text(html.replace(marker, '<script>' + data + '</script>', 1), encoding='utf-8')
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
