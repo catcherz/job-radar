@@ -60,4 +60,33 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(classify(job(location='Worldwide'),NOW)['needs_review'])
         self.assertFalse(classify(job(),NOW)['needs_review'])
 
+    def test_irrelevant_developer_titles_rejected_not_review(self):
+        for title in ['Full-Stack Developer','Full Stack Developer','Junior Full-Stack Developer','Developer','Software Engineer','Backend Developer','Java Developer','WordPress Theme & Plugin Developer','Front End Developer','Embedded Software Engineer','Technical Recruiter','Client Strategy, Commercial (EMEA)','Software Consultant','Business Developer']:
+            with self.subTest(title=title):
+                rows=[]
+                self.assertIsNone(classify(job(title=title),NOW,rows))
+                self.assertEqual(len(rows),1)
+                self.assertFalse(rows[0]['review'])
+
+    def test_entry_java_backend_retained(self):
+        for title in ['Junior Java Developer','Java Developer Trainee','Junior Backend Developer','Java Developer Intern']:
+            with self.subTest(title=title):
+                result=classify(job(title=title),NOW)
+                self.assertIsNotNone(result)
+                self.assertEqual(result['category'],'Developer')
+
+    def test_generic_junior_requires_java_connection(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Junior Software Developer',description='React and TypeScript'),NOW,rows))
+        self.assertFalse(rows[0]['review'])
+        self.assertEqual(classify(job(title='Junior Software Developer',description='Java and REST API'),NOW)['category'],'Developer')
+
+    def test_developer_support_role_preserved(self):
+        self.assertEqual(classify(job(title='Developer Support Engineer'),NOW)['category'],'Support')
+
+    def test_developer_experience_mismatch_not_review(self):
+        rows=[]
+        self.assertIsNone(classify(job(title='Junior Java Developer',description='3 years of commercial software development'),NOW,rows))
+        self.assertFalse(rows[0]['review'])
+
 if __name__=='__main__': unittest.main()

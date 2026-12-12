@@ -130,8 +130,20 @@ def classify(j,now,rejected=None,feed=None):
     if match(r'\b(senior|sr\.?|lead|principal|staff|manager|director|head of|l[34]|level[ -]?(?:3|iii|4|iv)|tier[ -]?(?:3|iii|4|iv)|support (?:engineer|specialist) (?:iii|iv)|supervisor|team lead|head|qa automation|sdet|automation tester|automation engineer|test automation)\b',t) or match(r'\b(senior|lead|director|executive)\b',plain(j.get('level'))): return reject('Seniority / specialization','Title or level indicates senior, leadership, advanced support or automation role',t+' '+plain(j.get('level')))
     if match(r'\b(qa|quality assurance|software test\w*|game test\w*|localization test\w*|localisation test\w*|test analyst|manual test\w*|tester|pruebas de software)\b',t): cat,base='QA',65
     elif match(r'\b(technical support|it support|help\s?desk|service desk|customer support|customer service|customer care|customer experience (?:agent|specialist|representative)|client support|client service|player support|game master|customer success (?:associate|specialist|representative)|game support|product support|application support|support engineer|support specialist|support agent|soporte|atenci[oó]n al cliente)\b',t): cat,base='Support',74
-    elif match(r'\b(java|backend|back.end|software developer|software engineer|desarrollador)\b',t) and match(r'\b(junior|trainee|intern\w*|graduate|entry.level|becario|pr[aá]cticas)\b',t): cat,base='Developer',50
-    else:return reject('Career track','Title does not match configured support, QA or junior developer patterns',t,review=match(r'\b(support|customer|client|service|helpdesk|testing|quality|developer|software|technical|soporte|atenci[oó]n|desarrollador)\b',t))
+    elif match(r'\b(full[ -]?stack|front[ -]?end|wordpress|embedded|firmware|devops|site reliability|data engineer|machine learning engineer|mobile developer|android developer|ios developer)\b',t):
+        return reject('Developer specialization','Development specialization outside the targeted junior Java/backend track',t)
+    elif match(r'\b(java|backend|back[ -]?end|software develop\w*|software engineer\w*|developer|desarrollador\w*|programador\w*)\b',t):
+        entry=match(r'\b(junior|jr\.?|trainee|intern(?:ship)?|graduate|entry[ -]?level|becari[oa]|pr[aá]cticas|aprendiz)\b',t+' '+plain(j.get('level')))
+        if not entry:
+            return reject('Developer seniority','No junior, trainee, graduate or internship indicator in developer title or stated level',t+' '+plain(j.get('level')))
+        if not match(r'\b(java|backend|back[ -]?end)\b',t) and not match(r'\bjava\b',desc):
+            return reject('Developer specialization','Entry-level development role without an explicit Java or backend connection',t)
+        if match(r'\b(?:[3-9]|[1-9][0-9])\+?\s*(?:years|años)\s+(?:of\s+)?(?:professional\s+|commercial\s+)?(?:software development|qa automation|test automation|java development)\b',desc):
+            return reject('Experience requirement','Development role mentions 3+ years in commercial development or automation',t)
+        cat,base='Developer',50
+    else:
+        adjacent=match(r'\b(customer experience associate|customer experience advisor|customer service advisor|customer advisor|customer success consultant|support analyst|support technician|technical service (?:representative|agent|specialist)|it technician|application specialist|service desk technician|customer operations (?:associate|specialist)|t[eé]cnico inform[aá]tico|t[eé]cnico de sistemas|agente de atenci[oó]n)\b',t)
+        return reject('Career track','Title does not match configured support, QA or junior developer patterns',t,review=adjacent)
     local=match(r'\b(oviedo|asturias|gij[oó]n|av[ií]l[eé]s)\b',loc)
     spain=match(r'\b(spain|españa|madrid|barcelona|valencia|m[aá]laga|sevilla|alicante|bilbao|zaragoza|granada|santander|vigo|galicia)\b',loc)
     broad=match(r'\b(europe|european union|eu|emea|worldwide|anywhere|global|european economic area|eea|western europe)\b',loc)
