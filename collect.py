@@ -2,6 +2,7 @@ import datetime as dt, hashlib, html, json, re, sys, os
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse, urlencode
+from urllib.error import HTTPError
 ROOT=Path(__file__).parent
 UTC=dt.timezone.utc
 def fetch(url):
@@ -62,6 +63,12 @@ def indexed_date(value, now):
     if not m: return now.isoformat() if plain(value).lower()=='today' else None
     n=int(m[1]); unit=m[2].lower()
     return (now-dt.timedelta(hours=n if unit=='hour' else n*24*{'day':1,'week':7,'month':30}[unit])).isoformat()
+def provider_error(message,key):
+    # Provider errors can contain request URLs or credentials; never log those.
+    msg=str(message or 'Unknown provider error').replace(key,'[redacted]') if key else str(message)
+    msg=re.sub(r'https?://\S+','[url removed]',msg)
+    msg=re.sub(r'(?i)(api[_ -]?key\s*[:=]\s*)\S+',r'\1[redacted]',msg)
+    return plain(msg)[:350]
 def indexed_jobs():
     key=os.environ.get('SERPAPI_KEY','').strip()
     if not key: return
@@ -69,14 +76,23 @@ def indexed_jobs():
     completed=0
     for query in SEARCH_QUERIES:
         try:
-            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'en','api_key':key}))
+            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','location':'Spain','api_key':key}))
+        except HTTPError as e:
+            try: detail=json.loads(e.read()).get('error','')
+            except (ValueError,OSError): detail=''
+            print(f'Google Jobs HTTP {e.code}: {provider_error(detail,key)}',file=sys.stderr)
+            if e.code in (401,403,429): break
+            continue
         except Exception as e:
             print('Google Jobs request failed:',type(e).__name__,file=sys.stderr)
             continue
         if response.get('error'):
-            print('Google Jobs provider returned an error',file=sys.stderr)
+            detail=provider_error(response['error'],key)
+            print(f'Google Jobs provider error: {detail}',file=sys.stderr)
+            if match(r'\b(invalid api key|unauthorized|quota|out of searches|run out of searches|monthly limit|account.*disabled)\b',detail): break
             continue
         completed+=1
+        print(f'Google Jobs query {completed}: {len(response.get("jobs_results",[]))} indexed results')
         for r in response.get('jobs_results',[]):
             ext=r.get('detected_extensions') or {}
             options=[]
