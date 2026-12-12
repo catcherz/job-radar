@@ -59,3 +59,6 @@ Keep public job listings and signed-out local decisions. Authenticated allowlist
 
 ## D16 — Authored notes and manual workplace overrides
 Keep legacy notes without invented authorship; attribute new notes to the signed-in account (email visible only to workspace members). Allow multiple notes, edit/delete own entries in UI, preserve independent notes in merge, and keep manual workplace override separate from detection. UI-only ownership controls are not database-enforced because members can update the shared JSON document. Original screening and relocation rules remain unchanged.
+
+## D17 — Workflow and dismissal feedback
+Manual dismissal is distinct from algorithm rejection. Hide processed vacancies from active matched/review queues, not other vacancies at the same employer. Show company progress, offer bulk dismiss and reversible workspace company exclusion (does not change collection). Store optional reason/comment with unique dismissal event; record in separate RLS-protected SQL table via trigger after workspace update. Undo/restore does not erase feedback history. Existing dismissals have no invented reason.

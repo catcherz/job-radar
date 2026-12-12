@@ -135,6 +135,18 @@ def main():
                 page.locator("#search").fill("unmatched")
                 assert page.locator("#jobs .empty").is_visible()
                 page.locator("#search").fill("")
+                page.locator("#jobs [data-decision=dismiss]").click()
+                page.locator("#dismissReason").select_option("expired")
+                page.locator("#dismissComment").fill("Test reason")
+                page.locator("#dismissDialog button[value=confirm]").click()
+                page.locator("#jobs .empty").wait_for()
+                assert page.locator("#jobs .job").count()==0
+                page.locator("#tabDismissed").click()
+                assert page.locator("#dismissedResults").get_by_text("Test reason").is_visible()
+                assert page.evaluate("Object.values(decisions).some(r=>r.dismissEvents?.some(e=>e.reason==='expired'))")
+                page.locator("#dismissedResults").get_by_role("button",name="Restore vacancy").click()
+                page.locator("#tabMatched").click()
+                assert page.locator("#jobs .job").is_visible()
                 page.locator("#jobs [data-decision=consider]").click()
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
@@ -174,7 +186,7 @@ def main():
                 assert page.locator("#groupCompanies").is_checked()==page.locator("#settingsGroup").is_checked()
                 for width in (1440,820,390,360):
                     page.set_viewport_size({"width":width,"height":900})
-                    for tab in ("tabMatched","tabReview","tabRejected","tabApplications","tabSettings"):
+                    for tab in ("tabMatched","tabReview","tabRejected","tabApplications","tabDismissed","tabSettings"):
                         page.locator("#"+tab).click()
                         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),(width,tab)
                 assert not errors,errors

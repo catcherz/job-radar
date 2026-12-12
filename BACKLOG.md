@@ -53,3 +53,7 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 
 ## Authored notes and overrides verification
 - [ ] Verify two accounts add notes concurrently to the same job, edit/delete own notes, legacy migration and status clearing retain notes; verify work-format override sync/filter/reset and original evidence. CI and live verification pending.
+
+## Queue and dismissal feedback verification
+- [ ] Run `supabase/dismissals.sql`; verify RLS and trigger insertion, no duplicate events, reason/comment and undo/restore history.
+- [ ] Verify active queue, application tabs, company promotion and progress, bulk dismissal, exclusion/reset and multi-device sync. UI tests added; CI pending.

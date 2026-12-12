@@ -68,3 +68,6 @@ Public static site supports optional email/password sign-in and a private allowl
 
 ## Multiple notes and manual work format
 Shared records now store multiple note IDs with author account email and timestamps; legacy single notes migrate with unknown author. Independent notes merge by ID, with edit/delete available for own notes in UI. Manual workplace overrides are private, separate from detected format and used in filters/CSV; reset restores detection. No SQL change needed. Browser/live verification pending.
+
+## Active queue, company progress and dismissal feedback
+Applied/dismissed entries leave recommendations; saved/considered stay. Separate dismissed archive and saved/consider/applied application tabs. Company progress and confirmed bulk dismissal/exclusion, with private reversible company suppression in UI. Dismissal events survive restore and sync; SQL migration `supabase/dismissals.sql` logs them into a private append-only table via workspace update trigger. SQL and CI/live verification pending.
