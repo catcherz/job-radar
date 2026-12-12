@@ -86,3 +86,6 @@ Exclude administrative customer service when duties explicitly involve utility c
 
 ## Spanish support duties (9f850ff)
 Collection and offline builds screen Spanish support duties. Python 3.12 passed 66 tests and build_site.py on the 571a02d snapshot. Matches changed from 42 to 40 and review from 81 to 83. Rejected stayed at 6159. Deployment unverified.
+
+## Joint language and development requirements (497713f)
+Collection and offline builds check paired fluency and mandatory developer experience before ranking. On the 3f527f9 snapshot the build produced 27 matches, 78 review and 6177 rejected. All 68 Python tests passed locally. No new search was run.

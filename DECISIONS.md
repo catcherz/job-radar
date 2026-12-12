@@ -74,3 +74,6 @@ Use concrete description evidence for administrative utilities or hotel operatio
 
 ## D20 — Spanish support duties (9f850ff)
 Reject combined contract processing and payment operations with an administrative title or records work. Route mixed administration and potential public-facing promotion to review. Preserve ordinary support and technical product roles.
+
+## D21 — Joint fluency and experienced developer roles (497713f)
+Reject explicit joint fluency involving an unsupported language. Preserve optional wording and review alternatives. Developer titles with a mandatory minimum of three or more years in software or Java development are out of scope even when the title mentions support. Keep general professional experience separate from commercial QA experience.

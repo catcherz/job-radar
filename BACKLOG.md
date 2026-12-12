@@ -67,3 +67,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify Tavernes/Xeraco administrative role is removed from Matched Jobs after build; confirm generic and technical support regressions and Jobbydoo grouping. CI pending.
 
 - [ ] After deployment of 9f850ff, verify mixed administrative and promotional roles in review and the 39H support operator in matches if still present.
+
+## Joint language and developer screening (497713f)
+- [ ] Verify on Pages that Jobgether bilingual IT and experienced Power Automate developer positions leave matches while AI Agent Tester stays eligible if present.
