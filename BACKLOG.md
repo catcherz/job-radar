@@ -70,3 +70,7 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 
 ## Joint language and developer screening (497713f)
 - [ ] Verify on Pages that Jobgether bilingual IT and experienced Power Automate developer positions leave matches while AI Agent Tester stays eligible if present.
+
+## Authentication and scheduling (7b5730d)
+- [ ] Verify persistent sessions with real accounts after browser restart.
+- [ ] Check the next scheduled run. No schedule event recorded by 12:13 Madrid on 2026-12-13.

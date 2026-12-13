@@ -89,3 +89,6 @@ Collection and offline builds screen Spanish support duties. Python 3.12 passed 
 
 ## Joint language and development requirements (497713f)
 Collection and offline builds check paired fluency and mandatory developer experience before ranking. On the 3f527f9 snapshot the build produced 27 matches, 78 review and 6177 rejected. All 68 Python tests passed locally. No new search was run.
+
+## Session persistence (7b5730d)
+Restore saved Supabase sessions on the same origin and browser profile. Signed-out visits open a dismissible login dialog. Local build and 68 unit tests passed. Browser verification runs on push.

@@ -36,3 +36,6 @@ These documents are a provisional reconstruction as of 2026-12-12. Keep them up 
 
 ## Hardware and infrastructure scope
 Explicit hardware repair, physical IT equipment support and infrastructure/network administration roles are outside the target. Generic support titles are excluded only when strong contextual evidence indicates infrastructure duties (e.g. ASIR plus multiple equipment/infrastructure signals). Incidental hardware knowledge or ASIR alone is insufficient; application/software/product support remains eligible. The rule applies to collection and offline snapshot screening.
+
+## Sign-in on trusted devices
+The login dialog opens when signed out. Close it to use local mode. The dashboard stores Supabase session tokens in browser local storage so it can restore access after a restart. Sign out before leaving a shared device. Clearing site data, private browsing or server-side revocation may require signing in again.

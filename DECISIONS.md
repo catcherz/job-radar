@@ -77,3 +77,6 @@ Reject combined contract processing and payment operations with an administrativ
 
 ## D21 — Joint fluency and experienced developer roles (497713f)
 Reject explicit joint fluency involving an unsupported language. Preserve optional wording and review alternatives. Developer titles with a mandatory minimum of three or more years in software or Java development are out of scope even when the title mentions support. Keep general professional experience separate from commercial QA experience.
+
+## D22 — Remember workspace sessions (7b5730d)
+Persist session tokens in local storage on trusted devices and migrate the previous tab session. Sign out on shared devices. Retry temporary failures and prompt for login on expired credentials. Keep local mode accessible.
