@@ -177,6 +177,17 @@ def main():
                 assert page.evaluate("noteEntries(decisions[decisionKey(data.jobs[0])]).length")==2
                 page.locator("#tabReview").click()
                 assert not page.locator("#sourceBreakdown").get_attribute("open")
+                page.click("#auditList [data-move=matched]")
+                assert page.locator("#navReview").inner_text()=="0"
+                page.reload()
+                page.click("#cloudClose")
+                page.check("#verifiedOnly")
+                page.fill("#search","Advisor")
+                assert page.locator("#jobs .job").count()==1
+                page.click("#jobs [data-move=review]")
+                assert page.locator("#navReview").inner_text()=="1"
+                page.click("#statMatches")
+                page.click("#tabReview")
                 missing=page.locator("#auditList .job-description")
                 missing.locator("summary").click()
                 assert missing.get_by_text("No description is available",exact=False).is_visible()
@@ -255,15 +266,20 @@ def main():
                 assert bulk.locator("#applied").inner_text()=="0"
                 # Use a separate context and fake tokens. No Supabase requests leave the browser.
                 ctx=browser.new_context()
+                shared={"revision":1,"decisions":{}}
                 def auth_response(route):
                     url=route.request.url
                     if '/token?' in url:
                         result={"access_token":"fake-access","refresh_token":"fake-refresh","expires_in":3600,
                                 "user":{"id":"fixture","email":"fixture@example.com"}}
+                        if 'grant_type=password' in url and route.request.post_data_json["email"]=="second@example.com":
+                            result["user"]={"id":"second","email":"second@example.com"}
                     elif '/logout' in url:
                         result={}
                     else:
-                        result=[{"revision":1,"decisions":{}}]
+                        if route.request.method=="PATCH":
+                            shared.update(route.request.post_data_json)
+                        result=[shared]
                     route.fulfill(json=result,headers={"Access-Control-Allow-Origin":"*"})
                 ctx.route("https://*.supabase.co/**",auth_response)
                 auth=ctx.new_page()
@@ -274,6 +290,33 @@ def main():
                 auth.wait_for_function("cloud && !cloudBusy && !cloudAuthBusy")
                 assert not auth.locator("#cloudDialog").is_visible()
                 assert "fixture-password" not in auth.evaluate("localStorage.getItem(cloudSessionKey)")
+                # A different signed-in member receives the approval, then applies.
+                auth.click("#tabReview")
+                auth.click("#auditList .vacancy-note summary")
+                auth.fill("#auditList .vacancy-note textarea","Ready to apply")
+                auth.locator("#auditList").get_by_role("button",name="Add note").click()
+                auth.click("#auditList [data-move=matched]")
+                auth.wait_for_function("!cloudBusy && Object.values(cloud.base).some(r=>r.manualMatch)")
+                other=browser.new_context()
+                other.route("https://*.supabase.co/**",auth_response)
+                teammate=other.new_page()
+                teammate.goto(page.url)
+                teammate.fill("#cloudEmail","second@example.com")
+                teammate.fill("#cloudPassword","fixture-password")
+                teammate.click("#cloudLogin button")
+                teammate.wait_for_function("cloud && !cloudBusy && !cloudAuthBusy")
+                teammate.check("#verifiedOnly")
+                assert teammate.locator("#jobs .job").count()==1
+                assert teammate.locator("#jobs").get_by_text("Manually verified",exact=True).is_visible()
+                assert teammate.locator("#applied").inner_text()=="0"
+                teammate.click("#jobs .vacancy-note summary")
+                assert teammate.locator("#jobs").get_by_text("Ready to apply").is_visible()
+                teammate.click("#jobs [data-decision=applied]")
+                teammate.wait_for_function("!cloudBusy && Object.values(cloud.base).some(r=>r.status==='applied')")
+                auth.evaluate("syncCloud()")
+                assert auth.locator("#applied").inner_text()=="1"
+                assert auth.locator("#navReview").inner_text()=="0"
+                other.close()
                 auth.evaluate("storeSession({...cloud.session,expires_at:1,refresh_token:'old'})")
                 auth.close()
                 reopened=ctx.new_page()
