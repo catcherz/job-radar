@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'search_schedule.py'
+      - 'test_search_schedule.py'
       - 'collect.py'
       - 'test_collect.py'
       - 'build_site.py'
@@ -12,7 +14,9 @@ on:
       - 'site/index.html'
       - '.github/workflows/daily.yml'
   schedule:
-    - cron: '0 9 * * *'
+    - cron: '17 9 * * *'
+      timezone: 'Europe/Madrid'
+    - cron: '17 10 * * *'
       timezone: 'Europe/Madrid'
 permissions:
   contents: write
@@ -36,14 +40,17 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test matching rules
-        run: python -m unittest -v test_collect
+        run: python -m unittest -v test_collect test_search_schedule
+      - name: Check latest saved search
+        id: plan
+        run: python search_schedule.py
       - name: Collect vacancies
-        if: github.event_name != 'push'
+        if: steps.plan.outputs.collect == 'true'
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
         run: python collect.py
       - name: Save search history
-        if: github.event_name != 'push'
+        if: steps.plan.outputs.collect == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
