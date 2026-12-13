@@ -92,3 +92,6 @@ Collection and offline builds check paired fluency and mandatory developer exper
 
 ## Session persistence (7b5730d)
 Restore saved Supabase sessions on the same origin and browser profile. Signed-out visits open a dismissible login dialog. Local build and 68 unit tests passed. Browser verification runs on push.
+
+## Indexed listing checks (99077ff)
+The 13 December audit tested 30 recommendation URLs. Offline build results were 23 matches, 89 review and 5904 rejected. All 72 Python tests passed. link_audit.json is scoped to the audited snapshot timestamp and URL.

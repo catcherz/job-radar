@@ -83,3 +83,6 @@ Persist session tokens in local storage on trusted devices and migrate the previ
 
 ## D23 — Morning search fallback (bbd0f39)
 Use the Madrid search start timestamp from the committed snapshot for both 09:17 and 10:17 runs. Skip collection after a successful morning save even when the primary trigger arrives late. A manual search remains unconditional. 70 unit tests passed and the saved 13 December search suppressed a simulated retry.
+
+## D24 — Indexed application links (99077ff)
+The reported JobLeads ID is unavailable. For additional approved public hosts, compare the listing heading with the indexed title and look for removal notices. Route blocked, unsupported and ambiguous indexed links to review. A title match cannot guarantee that applications remain open. Share the existing 20-request budget.

@@ -39,3 +39,6 @@ Explicit hardware repair, physical IT equipment support and infrastructure/netwo
 
 ## Sign-in on trusted devices
 The login dialog opens when signed out. Close it to use local mode. The dashboard stores Supabase session tokens in browser local storage so it can restore access after a restart. Sign out before leaving a shared device. Clearing site data, private browsing or server-side revocation may require signing in again.
+
+## Indexed vacancy URLs
+A shared budget of 20 public page requests per search covers Jooble, Trabajo.org and additional approved listing hosts. New indexed checks use the original heading and removal notices. Blocked requests, uncertain titles, unsupported indexed hosts and exhausted budgets lead to manual review. Employer board feeds remain separate. Always confirm application availability on the original site.

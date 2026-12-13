@@ -76,3 +76,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Check the next scheduled run. No schedule event recorded by 12:13 Madrid on 2026-12-13.
 
 - [ ] Verify first 09:17 and 10:17 scheduled events under bbd0f39 and check that only one collects when the first saves results.
+
+- [ ] Inspect indexed verification counts after the next live collection with 99077ff. Retire link_audit.json when the audited snapshot is replaced.
