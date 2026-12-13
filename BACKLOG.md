@@ -74,3 +74,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 ## Authentication and scheduling (7b5730d)
 - [ ] Verify persistent sessions with real accounts after browser restart.
 - [ ] Check the next scheduled run. No schedule event recorded by 12:13 Madrid on 2026-12-13.
+
+- [ ] Verify first 09:17 and 10:17 scheduled events under bbd0f39 and check that only one collects when the first saves results.

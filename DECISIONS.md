@@ -80,3 +80,6 @@ Reject explicit joint fluency involving an unsupported language. Preserve option
 
 ## D22 — Remember workspace sessions (7b5730d)
 Persist session tokens in local storage on trusted devices and migrate the previous tab session. Sign out on shared devices. Retry temporary failures and prompt for login on expired credentials. Keep local mode accessible.
+
+## D23 — Morning search fallback (bbd0f39)
+Use the Madrid search start timestamp from the committed snapshot for both 09:17 and 10:17 runs. Skip collection after a successful morning save even when the primary trigger arrives late. A manual search remains unconditional. 70 unit tests passed and the saved 13 December search suppressed a simulated retry.

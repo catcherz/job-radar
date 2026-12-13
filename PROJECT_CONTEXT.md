@@ -28,7 +28,7 @@ Job Radar is an English-language, static job-search and screening dashboard for 
 - Automated feeds: Remotive, Arbeitnow, plus optional SerpApi Google Jobs discovery of indexed public listings, including LinkedIn, Indeed and InfoJobs. No direct LinkedIn/Indeed/InfoJobs API integration. Manual portal shortcuts remain available.
 - Google Jobs budget: six requests per search, normally 186 or fewer per 31-day month before manual/diagnostic runs. Confirm actual provider quota separately.
 - Query allocation per README: three customer-service searches, one Asturias technical-support search, one rotating technical-support query, one alternating junior QA/Java query. Spanish contractor variants rotate within the same budget.
-- Scheduled search: 09:00 Europe/Madrid. Manual search requires authenticated GitHub Actions workflow dispatch. Search runs update state and snapshot; code pushes to configured paths test and deploy existing snapshot without collection. Markdown-only changes are not among the configured push paths.
+- Scheduled search: 09:17 Europe/Madrid with a conditional 10:17 backup (bbd0f39). Manual search requires authenticated GitHub Actions workflow dispatch. Search runs update state and snapshot; code pushes to configured paths test and deploy existing snapshot without collection. Markdown-only changes are not among the configured push paths.
 - Workflow uses Python 3.12; local collection supports Python 3.10+ per README. Push workflow installs Playwright 1.51.0 and Chromium for UI tests.
 - Refresh data reloads the published snapshot, not a live search. Last search shows the collection timestamp, not deployment time.
 
