@@ -33,6 +33,8 @@ def main():
                 page.on("console",lambda msg: print("Browser console:",msg.text) if msg.type=="error" else None)
                 page.add_init_script("window.addEventListener('unhandledrejection', e => console.error('Unhandled rejection:', e.reason?.stack || String(e.reason)))")
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                assert page.locator("#cloudLogin").is_visible()
+                page.click("#cloudClose")
                 page.locator("#jobs .job").first.wait_for()
                 order=page.evaluate("""() => groupByCompany([
                     {company:'Same Co',title:'Foreign',score:99,relocation:'required',relocation_region:'EU'},
@@ -199,6 +201,8 @@ def main():
                 date.fill("2025-12-01")
                 assert page.locator("#trackerResults input[type=date]").input_value()=="2025-12-01"
                 page.reload()
+                assert page.locator("#cloudLogin").is_visible()
+                page.click("#cloudClose")
                 page.locator("#tabApplications").click()
                 page.locator("#trackerApplied").click()
                 assert page.locator("#trackerResults input[type=date]").input_value()=="2025-12-01"
@@ -235,16 +239,54 @@ def main():
                 bulk=browser.new_page()
                 bulk.set_default_timeout(4000)
                 bulk.goto(page.url)
+                assert bulk.locator("#cloudLogin").is_visible()
+                bulk.click("#cloudClose")
                 bulk.locator("#jobs .company-menu summary").first.click()
                 bulk.get_by_text("Dismiss all current vacancies",exact=True).first.click()
                 bulk.locator("#dismissReason").select_option(label="Already applied")
                 bulk.locator("#dismissDialog button[value=confirm]").click()
                 bulk.wait_for_function("data.jobs.every(j=>decisionFor(j)==='dismiss')")
                 bulk.reload()
+                assert bulk.locator("#cloudLogin").is_visible()
+                bulk.click("#cloudClose")
                 bulk.locator("#tabDismissed").click()
                 bulk.locator("#dismissedReason").select_option(label="Already applied")
                 assert bulk.locator("#dismissedResults .decision-status").all_text_contents()==["Dismissed · Already applied"]*2
                 assert bulk.locator("#applied").inner_text()=="0"
+                # Use a separate context and fake tokens. No Supabase requests leave the browser.
+                ctx=browser.new_context()
+                def auth_response(route):
+                    url=route.request.url
+                    if '/token?' in url:
+                        result={"access_token":"fake-access","refresh_token":"fake-refresh","expires_in":3600,
+                                "user":{"id":"fixture","email":"fixture@example.com"}}
+                    elif '/logout' in url:
+                        result={}
+                    else:
+                        result=[{"revision":1,"decisions":{}}]
+                    route.fulfill(json=result,headers={"Access-Control-Allow-Origin":"*"})
+                ctx.route("https://*.supabase.co/**",auth_response)
+                auth=ctx.new_page()
+                auth.goto(page.url)
+                auth.fill("#cloudEmail","fixture@example.com")
+                auth.fill("#cloudPassword","fixture-password")
+                auth.click("#cloudLogin button")
+                auth.wait_for_function("cloud && !cloudBusy && !cloudAuthBusy")
+                assert not auth.locator("#cloudDialog").is_visible()
+                assert "fixture-password" not in auth.evaluate("localStorage.getItem(cloudSessionKey)")
+                auth.evaluate("storeSession({...cloud.session,expires_at:1,refresh_token:'old'})")
+                auth.close()
+                reopened=ctx.new_page()
+                reopened.goto(page.url)
+                reopened.wait_for_function("cloud && !cloudBusy && !cloudAuthBusy")
+                assert reopened.evaluate("readSession().refresh_token")== "fake-refresh"
+                assert not reopened.locator("#cloudDialog").is_visible()
+                reopened.click("#cloudOpen")
+                reopened.click("#cloudLogout")
+                reopened.wait_for_function("!cloud && !readSession()")
+                reopened.reload()
+                assert reopened.locator("#cloudLogin").is_visible()
+                ctx.close()
                 browser.close()
         finally:server.shutdown()
     print("Dashboard browser smoke tests passed")
