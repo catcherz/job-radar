@@ -42,3 +42,6 @@ The login dialog opens when signed out. Close it to use local mode. The dashboar
 
 ## Indexed vacancy URLs
 A shared budget of 20 public page requests per search covers Jooble, Trabajo.org and additional approved listing hosts. New indexed checks use the original heading and removal notices. Blocked requests, uncertain titles, unsupported indexed hosts and exhausted budgets lead to manual review. Employer board feeds remain separate. Always confirm application availability on the original site.
+
+## Hand off a verified listing
+In Needs Human Verification, check the original posting and choose Move to Matched. The other member can filter Matched Jobs by Manually verified only and mark the vacancy applied after submitting. Both members must sign in to the same workspace to share decisions. Return to review reverses the move while the listing is still in the review feed. An approval does not restore expired or missing listings.

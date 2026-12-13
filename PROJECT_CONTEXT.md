@@ -95,3 +95,6 @@ Restore saved Supabase sessions on the same origin and browser profile. Signed-o
 
 ## Indexed listing checks (99077ff)
 The 13 December audit tested 30 recommendation URLs. Offline build results were 23 matches, 89 review and 5904 rejected. All 72 Python tests passed. link_audit.json is scoped to the audited snapshot timestamp and URL.
+
+## Shared manual matches (8dd55ea)
+Review approvals use the private decision record. Local move, reload, filtering and reversal passed in a DOM simulation. 72 Python tests and the build passed. Browser tests include two users with a simulated shared backend.

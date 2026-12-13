@@ -86,3 +86,6 @@ Use the Madrid search start timestamp from the committed snapshot for both 09:17
 
 ## D24 — Indexed application links (99077ff)
 The reported JobLeads ID is unavailable. For additional approved public hosts, compare the listing heading with the indexed title and look for removal notices. Route blocked, unsupported and ambiguous indexed links to review. A title match cannot guarantee that applications remain open. Share the existing 20-request budget.
+
+## D25 — Review handoff (8dd55ea)
+Scope approvals to posting URL or fallback identity, independently of status, notes and work format. Include current approved review listings in matches and hide them from review. Keep rejection and disappearance authoritative.
