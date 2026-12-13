@@ -448,6 +448,46 @@ class MatchingTests(unittest.TestCase):
                 self.assertEqual(len(snapshot[bucket]),1)
                 self.assertEqual(snapshot,apply_snapshot_quality(snapshot))
 
+    def test_removed_jobleads_never_switches_to_unrelated_alternative(self):
+        url='https://www.jobleads.com/es/job/asesor--spain--e02f9aa51a2725270131faaeb762d0dfa?utm_source=google_jobs_apply'
+        row=job(title='Asesor de Atención al Cliente Remoto con Incentivos',url=url,
+                application_links=[{'url':'https://example.com/another-role'}])
+        snapshot=apply_snapshot_quality({'jobs':[row]})
+        self.assertFalse(snapshot['jobs'])
+        self.assertEqual(snapshot['rejected'][0]['code'],'Vacancy unavailable')
+        self.assertEqual(snapshot['rejected'][0]['url'],url)
+        self.assertEqual(apply_quality_gate(row,JoobleChecker())[0],'Vacancy unavailable')
+
+    def test_public_listing_responses(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        url='https://www.jobleads.com/es/job/role--spain--abc'
+        checker=JoobleChecker()
+        with patch.object(checker.opener,'open') as get:
+            reply=get.return_value.__enter__.return_value
+            reply.status=200
+            for i,(html,code) in enumerate([
+                ('<h1>Support</h1>Lamentablemente, han <b>retirado</b> esta vacante','Vacancy unavailable'),
+                ('<h1>Support</h1><script>Han retirado esta vacante</script>',None),
+                ('<h1>Unrelated</h1>Support','Availability verification'),
+                ('<p>Sign in</p>','Availability verification'),
+            ]):
+                link=url+str(i)
+                reply.geturl.return_value=link
+                reply.read.return_value=html.encode()
+                row=job(title='Support',url=link,indexed=True)
+                decision=apply_quality_gate(row,checker)
+                self.assertEqual(decision and decision[0],code)
+                self.assertEqual(apply_quality_gate(row),decision)
+            get.side_effect=HTTPError(url,410,'Gone',{},None)
+            self.assertEqual(apply_quality_gate(job(url=url),checker)[0],'Vacancy unavailable')
+            get.side_effect=HTTPError(url,403,'Forbidden',{},None)
+            self.assertTrue(apply_quality_gate(job(url=url+'blocked'),checker)[3])
+            self.assertTrue(apply_quality_gate(job(url=url+'again'),checker)[3])
+            self.assertTrue(apply_quality_gate(job(url='https://www.jobleads.com.example.org/',indexed=True),checker)[3])
+            self.assertEqual(get.call_count,6)
+            self.assertTrue(apply_quality_gate(job(url=url),JoobleChecker(limit=0))[3])
+
     def test_jooble_link_quality(self):
         closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
         known='https://es.jooble.org/jdp/-3492522069121888560'

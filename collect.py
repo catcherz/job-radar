@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.parse import urlparse, urlencode, parse_qs, urljoin
 from urllib.error import HTTPError
+from http.client import HTTPException
 ROOT=Path(__file__).parent
 UTC=dt.timezone.utc
 def fetch(url):
@@ -164,6 +165,7 @@ class JoobleChecker:
         self.opener=build_opener(NoExternalRedirect())
         self.requests=0
         self.blocked=False
+        self.blocked_hosts=set()
     def check(self,url):
         initial=checked_url_state(url)
         if initial!='unchecked':return initial
@@ -203,6 +205,107 @@ class JoobleChecker:
             except (OSError,ValueError):break
         self.cache[key]=state
         return state
+
+# Only contact known public job hosts. Never follow arbitrary aggregator redirects.
+LISTING_HOSTS = {'www.jobleads.com', 'jobleads.com', 'www.spainjobs.io', 'es.talent.com',
+                 'www.jobijoba.es', 'talento.beigar.com', 'www.experis.es', 'www.kitempleo.es'}
+REMOVED_JOBLEADS = {'e02f9aa51a2725270131faaeb762d0dfa'}
+TITLE_MATCH = 'page reachable, matching job title'
+
+
+def listing_host(url):
+    try:
+        p = urlparse(url)
+        if (p.scheme == 'https' and p.hostname in LISTING_HOSTS and p.port in (None, 443)
+                and p.username is None and p.password is None):
+            return p.hostname
+    except ValueError:
+        pass
+    return ''
+
+
+class ListingText(DescriptionText):
+    def __init__(self):
+        super().__init__()
+        self.heading = []
+        self.in_heading = False
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag == 'h1' and not self.skip:
+            self.in_heading = True
+
+    def handle_endtag(self, tag):
+        if tag == 'h1':
+            self.in_heading = False
+        super().handle_endtag(tag)
+
+    def handle_data(self, data):
+        if self.in_heading and not self.skip:
+            self.heading.append(data)
+        super().handle_data(data)
+
+
+def listing_state(body, title):
+    parser = ListingText()
+    parser.feed(body)
+    parser.close()
+    visible = ' '.join(' '.join(parser.parts).split())
+    removed = (r'\b(?:han retirado esta (?:vacante|oferta)|esta (?:vacante|oferta(?: de empleo)?) '
+               r'(?:ya no est[aá] disponible|ha (?:caducado|sido retirada))|'
+               r'this (?:job|position|vacancy|job posting) (?:is no longer available|has (?:expired|been removed)))\b')
+    if match(removed, visible):
+        return 'closed'
+    # Match the role in the heading, not a recommendation elsewhere on the page.
+    heading = ' '.join(parser.heading)
+    def words(value):
+        return ' '.join(re.findall(r'\w+', plain(value).casefold()))
+    if heading and words(title) and words(title) == words(heading):
+        return TITLE_MATCH
+    return 'title not confirmed'
+
+
+def check_listing(checker, url, title):
+    host = listing_host(url)
+    key = (url, title)
+    if key in checker.cache:
+        return checker.cache[key]
+    if not host or host in checker.blocked_hosts or checker.requests >= checker.limit:
+        return 'unverified'
+    checker.requests += 1
+    state = 'unverified'
+    try:
+        request = Request(url, headers={'User-Agent':'PersonalJobRadar/1.0','Accept':'text/html'})
+        with checker.opener.open(request, timeout=6) as response:
+            if response.status == 200 and response.geturl() == url:
+                state = listing_state(response.read(512*1024).decode('utf-8','replace'), title)
+    except HTTPError as error:
+        with error:
+            if error.code in (404,410):
+                state = 'closed'
+            elif error.code in (401,403,429):
+                checker.blocked_hosts.add(host)
+    except (OSError,ValueError,HTTPException,AssertionError):
+        pass
+    checker.cache[key] = state
+    return state
+
+
+def indexed_availability(row, checker):
+    url = row.get('url') or ''
+    host = listing_host(url)
+    if host in ('www.jobleads.com','jobleads.com') and urlparse(url).path.rstrip('/').split('--')[-1].lower() in REMOVED_JOBLEADS:
+        state = 'reported unavailable'
+    elif checker:
+        state = check_listing(checker,url,row.get('title',''))
+    else:
+        state = row.get('link_status') or 'unverified'
+    row['link_status'] = state
+    if state in ('closed','reported unavailable'):
+        return ('Vacancy unavailable','The original listing was removed or closed',state,False)
+    if state != TITLE_MATCH:
+        return ('Availability verification','Verify the original listing and job title before applying',state,True)
+    return None
 
 def infrastructure_exclusion(title,description):
     """Reject explicit hardware/infrastructure roles, not incidental technology mentions."""
@@ -659,7 +762,10 @@ def apply_quality_gate(row,checker=None):
     provider=checked_provider(url)
     duties=spanish_support_screen(row.get('title'),row.get('description'))
     if duties and not duties[3]:return duties
-    if not provider:return duties
+    if not provider:
+        if listing_host(url) or row.get('indexed'):
+            return indexed_availability(row,checker) or duties
+        return duties
     alternatives=[]
     for link in (row.get('application_links') or [])+(row.get('portal_links') or []):
         target=link.get('url','')
@@ -668,6 +774,8 @@ def apply_quality_gate(row,checker=None):
         if p.scheme=='https' and p.hostname and not p.username and not p.password and not checked_provider(target):alternatives.append(link)
     if alternatives:
         row['url']=alternatives[0]['url']
+        if listing_host(row['url']) or row.get('indexed'):
+            return indexed_availability(row,checker) or duties
         row['link_status']='alternative link'
         return duties
     state=checked_url_state(url)
@@ -681,9 +789,15 @@ def apply_quality_gate(row,checker=None):
 
 def apply_snapshot_quality(data):
     """Offline gate for legacy published snapshots. Does not spend API quota or alter timestamps."""
+    # One-time audit of the snapshot preceding live listing checks. Never reuse on later searches.
+    audit_file = ROOT/'link_audit.json'
+    audit = json.loads(audit_file.read_text(encoding='utf-8')) if audit_file.exists() else {}
+    results = audit.get('results',{}) if audit.get('updated') == data.get('updated') else {}
     jobs=[];review=[];rejected=list(data.get('rejected',[]))
     for original,was_review in [(x,False) for x in data.get('jobs',[])]+[(x,True) for x in data.get('review',[])]:
         row=dict(original)
+        if not was_review and row.get('url') in results:
+            row.setdefault('link_status',results[row['url']])
         decision=apply_quality_gate(row)
         if decision:
             code,reason,evidence,needs_review=decision
@@ -758,6 +872,6 @@ def main():
     data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
     (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
-    print(f'Jooble / Trabajo.org availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
+    print(f'Public listing availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
     print(f'{len(jobs)} matched listings')
 if __name__=='__main__':main()
