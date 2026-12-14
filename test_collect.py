@@ -488,6 +488,57 @@ class MatchingTests(unittest.TestCase):
             self.assertEqual(get.call_count,6)
             self.assertTrue(apply_quality_gate(job(url=url),JoobleChecker(limit=0))[3])
 
+    def test_partial_timeout_retry_is_bounded(self):
+        import collect
+        from unittest.mock import patch
+        from urllib.error import URLError
+        queries=[('soporte técnico Asturias','Spain'),('QA','Spain'),('Java','Spain')]
+        with patch.dict(collect.os.environ,{'SERPAPI_KEY':'fixture'}), patch.object(collect,'search_queries',return_value=queries):
+            with patch.object(collect,'fetch',side_effect=[TimeoutError(),{},URLError(TimeoutError()),{}]) as fetch:
+                failed=[]
+                list(collect.indexed_jobs(failed))
+                self.assertEqual(fetch.call_count,4)
+                self.assertEqual(failed,['QA'])
+            with patch.object(collect,'fetch',side_effect=[TimeoutError(),TimeoutError(),{},{}]):
+                failed=[]
+                list(collect.indexed_jobs(failed))
+                self.assertEqual(failed,['soporte técnico Asturias'])
+
+    def test_rolling_retention(self):
+        import collect
+        def snapshot(days):
+            return dict(updated=(NOW+dt.timedelta(days=days)).isoformat(),jobs=[],review=[],rejected=[])
+        old=snapshot(0)
+        old['jobs']=[job(title='Help Desk',location='Gijón',fresh=True,
+                         url='https://www.jobijoba.es/example?utm_source=abc',link_status=collect.TITLE_MATCH)]
+        old['review']=[job(title='Soporte',location='Oviedo',url='https://example.com/2',code='Language verification',review=True)]
+        first=collect.retain_missing(snapshot(1),old)
+        self.assertFalse(first['jobs'][0]['fresh'])
+        self.assertEqual(first['review'][0]['code'],'Language verification')
+        next_day=collect.retain_missing(snapshot(13),first)
+        self.assertEqual(next_day['jobs'][0]['last_seen'],old['updated'])
+        expired=collect.retain_missing(snapshot(14),next_day)
+        self.assertFalse(expired['jobs'] or expired['review'])
+        again=snapshot(2)
+        again['jobs']=[job(url='https://www.jobijoba.es/example?utm_source=new')]
+        again['rejected']=[job(url='https://example.com/2',code='Vacancy unavailable')]
+        collect.retain_missing(again,first)
+        self.assertEqual(len(again['jobs']),1)
+        self.assertFalse(again['review'])
+        self.assertEqual(again['closed_urls'],['https://example.com/2'])
+        self.assertEqual(collect.retain_missing(snapshot(3),again)['closed_urls'],again['closed_urls'])
+
+    def test_retention_rechecks_links_and_preserves_partial_warning(self):
+        import collect
+        from unittest.mock import patch
+        old=dict(updated=NOW.isoformat(),jobs=[job(indexed=True,url='https://www.jobleads.com/es/job/test')])
+        for status,bucket in [('closed','rejected'),('unverified','review'),(collect.TITLE_MATCH,'jobs')]:
+            new=dict(updated=(NOW+dt.timedelta(days=1)).isoformat(),jobs=[],review=[],rejected=[],failed_queries=['Asturias'])
+            with patch.object(collect,'check_listing',return_value=status):
+                result=apply_snapshot_quality(collect.retain_missing(new,old,JoobleChecker()))
+            self.assertEqual(len(result[bucket]),1)
+            self.assertEqual(result['failed_queries'],['Asturias'])
+
     def test_jooble_link_quality(self):
         closed='https://es.jooble.org/SearchResult?closedJob=True&loc=4'
         known='https://es.jooble.org/jdp/-3492522069121888560'

@@ -2,8 +2,8 @@ import datetime as dt, hashlib, html, json, re, sys, os
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
-from urllib.parse import urlparse, urlencode, parse_qs, urljoin
-from urllib.error import HTTPError
+from urllib.parse import urlparse, urlencode, parse_qs, parse_qsl, urljoin
+from urllib.error import HTTPError, URLError
 from http.client import HTTPException
 ROOT=Path(__file__).parent
 UTC=dt.timezone.utc
@@ -464,16 +464,27 @@ def provider_error(message,key):
     msg=re.sub(r'https?://\S+','[url removed]',msg)
     msg=re.sub(r'(?i)(api[_ -]?key\s*[:=]\s*)\S+',r'\1[redacted]',msg)
     return plain(msg)[:350]
-def indexed_jobs():
+def indexed_jobs(failed=None):
     key=os.environ.get('SERPAPI_KEY','').strip()
     if not key: return
     now=dt.datetime.now(UTC)
     completed=0
     queries=search_queries(now.date())
+    pending = failed if failed is not None else []
+    pending.extend(query for query,_ in queries)
+    retry_available = True
     for query,location in queries:
         print(f'Google Jobs query: {query!r}',flush=True)
         try:
-            response=fetch('https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','google_domain':'google.es','location':location,'api_key':key}))
+            endpoint='https://serpapi.com/search.json?'+urlencode({'engine':'google_jobs','q':query,'gl':'es','hl':'es','google_domain':'google.es','location':location,'api_key':key})
+            try:
+                response=fetch(endpoint)
+            except (TimeoutError,URLError) as exc:
+                if not retry_available or not isinstance(getattr(exc,'reason',exc),TimeoutError):
+                    raise
+                retry_available=False
+                print(f'Retrying timed out Google Jobs query: {query!r}',flush=True)
+                response=fetch(endpoint)
         except HTTPError as e:
             try: detail=json.loads(e.read()).get('error','')
             except (ValueError,OSError): detail=''
@@ -486,12 +497,14 @@ def indexed_jobs():
         if response.get('error'):
             detail=provider_error(response['error'],key)
             if response.get('search_information',{}).get('jobs_results_state')=='Fully empty' or "hasn't returned any results" in detail:
+                pending.remove(query)
                 completed+=1
                 print(f'Google Jobs query {query!r}: 0 results (valid empty response)',flush=True)
                 continue
             print(f'Google Jobs provider error for {query!r}: {detail}',file=sys.stderr)
             if match(r'\b(invalid api key|unauthorized|quota|out of searches|run out of searches|monthly limit|account.*disabled)\b',detail): break
             continue
+        pending.remove(query)
         completed+=1
         print(f'Google Jobs query {query!r}: {len(response.get("jobs_results",[]))} indexed results',flush=True)
         for r in response.get('jobs_results',[]):
@@ -787,8 +800,74 @@ def apply_quality_gate(row,checker=None):
         return ('Vacancy unavailable',provider+' link is closed, reported unavailable or not a specific vacancy',state,False)
     return ('Availability verification',provider+' is the application source. Confirm that the vacancy is still open before applying',state,True)
 
+def posting_url(url):
+    """Keep actual posting identifiers and ignore campaign changes."""
+    try:
+        p = urlparse(url or '')
+        if p.scheme != 'https' or not p.hostname:
+            return ''
+        params = sorted((k,v) for k,v in parse_qsl(p.query,keep_blank_values=True)
+                        if not re.match(r'^(utm_|(?:ref|referrer|source|trackingId|trk|fbclid|gclid)$)',k,re.I))
+        return p._replace(netloc=p.netloc.lower(),path=p.path.rstrip('/') or '/',
+                          query=urlencode(params),fragment='').geturl()
+    except ValueError:
+        return ''
+
+
+def retain_missing(current, previous, checker=None):
+    """Keep a rolling window anchored to the last actual sighting, never to a retry."""
+    now = date(current['updated'])
+    cutoff = now - dt.timedelta(days=14)
+    seen = set()
+    closed = set(previous.get('closed_urls', []))
+    for bucket in ('rejected','review','jobs'):
+        for row in current[bucket]:
+            key = posting_url(row.get('url'))
+            if not key:
+                continue
+            seen.add(key)
+            if row.get('code') == 'Vacancy unavailable':
+                closed.add(key)
+            elif bucket == 'jobs' and row.get('link_status') == TITLE_MATCH:
+                closed.discard(key)
+    for bucket in ('jobs','review'):
+        for original in previous.get(bucket,[]):
+            key = posting_url(original.get('url'))
+            last = date(original.get('last_seen') or previous.get('updated'))
+            if not key or key in seen or key in closed or not last or not cutoff < last <= now:
+                continue
+            seen.add(key)
+            row = dict(original, last_seen=last.isoformat(), retained=True, fresh=False)
+            decision = apply_quality_gate(row,checker)
+            if decision and not decision[3]:
+                code,reason,evidence,_ = decision
+                row.update(code=code,reason=reason,evidence=evidence,review=False)
+                current['rejected'].append(row)
+                if code == 'Vacancy unavailable':
+                    closed.add(key)
+                continue
+            if bucket == 'jobs' and (decision or row.get('link_status') != TITLE_MATCH):
+                row.update(code='Availability verification',review=True,
+                           reason='Missing from the latest results. Check the original listing.',
+                           evidence=row.get('link_status') or 'Not returned by the source')
+                current['review'].append(row)
+            else:
+                current[bucket].append(row)
+    current['closed_urls'] = sorted(closed)
+    return current
+
+
+def restore_partial(data):
+    # The 14 December collection predates retention. Only repair that specific snapshot.
+    if data.get('updated') == '2026-12-14T21:30:37.770031+00:00':
+        data['failed_queries'] = ['soporte técnico Asturias']
+        retain_missing(data,json.loads((ROOT/'recovery.json').read_text(encoding='utf-8')))
+    return data
+
+
 def apply_snapshot_quality(data):
     """Offline gate for legacy published snapshots. Does not spend API quota or alter timestamps."""
+    data = restore_partial(dict(data, **{k:list(data.get(k,[])) for k in ('jobs','review','rejected')}))
     # One-time audit of the snapshot preceding live listing checks. Never reuse on later searches.
     audit_file = ROOT/'link_audit.json'
     audit = json.loads(audit_file.read_text(encoding='utf-8')) if audit_file.exists() else {}
@@ -819,9 +898,10 @@ def main():
     except (OSError,ValueError):old={}
     results={};statuses=[];success=0;rejected=[];jooble_checker=JoobleChecker()
     if not os.environ.get('SERPAPI_KEY','').strip(): statuses.append({'name':'Google Jobs (LinkedIn / Indeed / InfoJobs)','status':'Not configured — SERPAPI_KEY required'})
+    failed_queries=[]
     for name,fn in source_list():
         try:
-            items=list(fn());success+=1;matched=0;review_count=0;before=len(rejected)
+            items=list(fn(failed_queries) if fn is indexed_jobs else fn());success+=1;matched=0;review_count=0;before=len(rejected)
             for item in items:
                 j=classify(item,now,rejected,name)
                 if j:
@@ -870,7 +950,14 @@ def main():
     for j in results.values():j['fresh']=j['id'] not in seen;seen[j['id']]=now.isoformat()
     jobs=sorted(results.values(),key=lambda j:(j['score'],j['date'] or ''),reverse=True)[:100]
     data={'updated':dt.datetime.now(UTC).isoformat(),'search_started_at':now.isoformat(),'sources':statuses,'jobs':jobs,'rejected':[j for j in rejected if not j.get('review')],'review':[j for j in rejected if j.get('review')]}
-    (ROOT/'site'/'jobs.js').write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
+    data['failed_queries']=failed_queries
+    path = ROOT/'site'/'jobs.js'
+    previous = {}
+    if path.exists():
+        raw = path.read_text(encoding='utf-8').strip()
+        previous = apply_snapshot_quality(json.loads(raw.removeprefix('window.JOB_DATA = ').removesuffix(';')))
+    retain_missing(data,previous,jooble_checker)
+    path.write_text('window.JOB_DATA = '+json.dumps(data,ensure_ascii=True).replace('<','\\u003c')+';\n',encoding='utf-8')
     state.write_text(json.dumps({'seen':seen},indent=2),encoding='utf-8')
     print(f'Public listing availability checks: {jooble_checker.requests} HTTP requests (limit {jooble_checker.limit})')
     print(f'{len(jobs)} matched listings')

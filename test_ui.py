@@ -305,6 +305,18 @@ def main():
                 teammate.fill("#cloudPassword","fixture-password")
                 teammate.click("#cloudLogin button")
                 teammate.wait_for_function("cloud && !cloudBusy && !cloudAuthBusy")
+                # An approved role stays available when missing from later public results.
+                teammate.evaluate("""() => {
+                    window.intact = data;
+                    data={...data,review:[],failed_queries:['soporte técnico Asturias']};
+                    refreshView();
+                }""")
+                assert "Asturias" in teammate.inner_text("#partialSearch")
+                assert "Missing from the latest search" in teammate.inner_text("#jobs")
+                teammate.evaluate("data={...data,closed_urls:[window.intact.review[0].url]};refreshView()")
+                assert "Support Advisor" not in teammate.inner_text("#jobs")
+                teammate.evaluate("data={...window.intact,review:[]};refreshView()")
+                assert not teammate.locator("#partialSearch").is_visible()
                 teammate.check("#verifiedOnly")
                 assert teammate.locator("#jobs .job").count()==1
                 assert teammate.locator("#jobs").get_by_text("Manually verified",exact=True).is_visible()
