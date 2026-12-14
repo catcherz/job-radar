@@ -89,3 +89,6 @@ The reported JobLeads ID is unavailable. For additional approved public hosts, c
 
 ## D25 — Review handoff (8dd55ea)
 Scope approvals to posting URL or fallback identity, independently of status, notes and work format. Include current approved review listings in matches and hide them from review. Keep rejection and disappearance authoritative.
+
+## D26 — Search continuity (1899630)
+Allow one timeout retry across the six Google Jobs queries. Preserve earlier candidates for 14 days from last sighting. A manual match can retain a private card after the posting disappears, superseding D25 for missing results. Keep closed links out of the active queue. Private approvals remain in workspace decisions.

@@ -98,3 +98,6 @@ The 13 December audit tested 30 recommendation URLs. Offline build results were 
 
 ## Shared manual matches (8dd55ea)
 Review approvals use the private decision record. Local move, reload, filtering and reversal passed in a DOM simulation. 72 Python tests and the build passed. Browser tests include two users with a simulated shared backend.
+
+## Partial results and recovery (1899630)
+The 14 December Asturias query timed out in run 66. recovery.json contains missing public candidates from the preceding search, rechecked within the public request budget and scoped to the affected timestamp. The next collection carries forward eligible records automatically. Build and 75 unit tests passed. Local Chromium launch blocked, browser checks run in Actions.

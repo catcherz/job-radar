@@ -80,3 +80,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Inspect indexed verification counts after the next live collection with 99077ff. Retire link_audit.json when the audited snapshot is replaced.
 
 - [ ] Verify manual review handoff on two real signed-in devices after 8dd55ea.
+
+- [ ] Verify first live rollover after 1899630 and retire the one-time recovery fixture after the next saved snapshot.
