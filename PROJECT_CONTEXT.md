@@ -101,3 +101,6 @@ Review approvals use the private decision record. Local move, reload, filtering 
 
 ## Partial results and recovery (1899630)
 The 14 December Asturias query timed out in run 66. recovery.json contains missing public candidates from the preceding search, rechecked within the public request budget and scoped to the affected timestamp. The next collection carries forward eligible records automatically. Build and 75 unit tests passed. Local Chromium launch blocked, browser checks run in Actions.
+
+## Company dismissal scope (2022776)
+Use the displayed company group for a single queue. A local simulation on d4ca2e9 preserved all six Jobgether matches when dismissing 98 review rows and vice versa. Build and 75 unit tests passed locally. Chromium runs in CI.

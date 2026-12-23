@@ -92,3 +92,6 @@ Scope approvals to posting URL or fallback identity, independently of status, no
 
 ## D26 — Search continuity (1899630)
 Allow one timeout retry across the six Google Jobs queries. Preserve earlier candidates for 14 days from last sighting. A manual match can retain a private card after the posting disappears, superseding D25 for missing results. Keep closed links out of the active queue. Private approvals remain in workspace decisions.
+
+## D27 — Bulk dismissal (2022776)
+Limit bulk dismissal to the filtered group in the selected tab. Recheck membership after confirmation. Separate new bulk decisions by posting and retain the existing reason and restore workflow.

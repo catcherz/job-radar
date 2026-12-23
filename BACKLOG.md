@@ -82,3 +82,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify manual review handoff on two real signed-in devices after 8dd55ea.
 
 - [ ] Verify first live rollover after 1899630 and retire the one-time recovery fixture after the next saved snapshot.
+
+- [ ] Verify tab-specific company dismissal across signed-in devices after 2022776.

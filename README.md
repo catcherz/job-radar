@@ -48,3 +48,6 @@ In Needs Human Verification, check the original posting and choose Move to Match
 
 ## Missing results
 A partial search lists failed queries and unavailable sources. Google Jobs retries one timeout per run. Previously matched or review listings missing from the new search remain for up to 14 days from their last actual sighting, subject to availability checks. They do not count as new. Uncertain listings go to review. After that window, manually approved cards can still appear in the private workspace until applied, dismissed or withdrawn. They are not continuously checked after leaving the public results. A confirmed unavailable URL suppresses the retained card.
+
+## Dismiss a company group
+In Matched Jobs or Needs Human Verification, group by company and choose Actions → Dismiss all current vacancies. The dialog shows the tab and count. This includes collapsed rows in the filtered group. Manually verified jobs belong to Matched Jobs. Company exclusion remains a separate workspace-wide action.
