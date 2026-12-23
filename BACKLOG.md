@@ -86,3 +86,6 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify tab-specific company dismissal across signed-in devices after 2022776.
 
 - [x] Select individual vacancies across companies for one dismissal with shared feedback (a64802a). Browser regression coverage includes cancellation, tab isolation and persistence. Verify the deployment workflow for the browser result.
+
+- [x] Add page selection and bulk approval with confirmation in Human Verification (6298e72). Regression coverage includes collapsed companies, partial selection, pagination, reload and a mocked two-member workspace.
+- [ ] Verify a batch approval with two signed-in devices on the live workspace.

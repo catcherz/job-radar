@@ -54,3 +54,8 @@ In Matched Jobs or Needs Human Verification, group by company and choose Actions
 
 ### Dismiss selected vacancies
 In Matched Jobs or Needs Human Verification, check the boxes beside any job titles, including vacancies from different companies. Choose **Dismiss selected**, enter a shared reason and optional comment, then confirm. Cancel keeps your selection. Clear removes the checks. Changing tabs clears the selection and filtering removes hidden selections. Restore individual postings from Dismissed Jobs.
+
+### Select a page and approve vacancies
+Use **Select all** above either queue to check the current filtered page, including hidden vacancies in company groups. Uncheck any exceptions. The dash indicates a partial selection. Changing pages clears the checks. Matched Jobs shows all filtered results on one page.
+
+In Needs Human Verification, choose **Move to Matched** and confirm the count after reviewing the selected vacancies. Signed-in teammates can then find them in Matched Jobs. Local mode keeps approvals on this browser. Use **Return to review** on an individual card to reverse an approval.

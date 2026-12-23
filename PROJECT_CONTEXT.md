@@ -107,3 +107,6 @@ Use the displayed company group for a single queue. A local simulation on d4ca2e
 
 ### Checkbox selection (a64802a)
 Selection stays in memory in one queue, across expanded groups and pagination. The existing dismissal dialog writes a separate history event per posting with the same feedback. Local checks passed for 75 unit tests, the snapshot build and simulated DOM interactions in both queues. Local Chromium launch was blocked by macOS, so check the push workflow for the Playwright result.
+
+### Page selection and batch approval (6298e72)
+Selection now stays on the current page. Review pages contain up to 30 companies when grouped, including all their filtered postings. Batch approval writes manualMatch per posting through the existing workspace sync. Local build and 75 unit tests passed. A DOM simulation moved 143 of 144 postings and a separate reload fixture retained all 30 approvals. Local Chromium launch was denied by macOS, so verify Playwright in the deployment workflow.

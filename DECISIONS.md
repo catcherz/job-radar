@@ -98,3 +98,6 @@ Limit bulk dismissal to the filtered group in the selected tab. Recheck membersh
 
 ## D28 — Selective bulk dismissal (a64802a)
 Allow arbitrary postings across employers within a single queue. Clear the selection on workspace or tab changes and prune it to filtered results. Reuse D27 eligibility checks and protect unselected postings sharing a decision.
+
+## D29 — Current page selection and handoff (6298e72)
+Reset checks on page navigation. Include collapsed and lazily rendered listings in the page total. Revalidate the full selection after confirmation before saving approvals together. Stop the batch if a shared decision could overwrite another approval. Preserve notes and tracking status.
