@@ -42,7 +42,7 @@ function stableURL(s){
 function identity(j){const parts=[norm(j.company),norm(j.title),norm(j.location)];return parts[0]&&parts[1]?'job:'+JSON.stringify(parts):''}
 function keysFor(j){return [...new Set([identity(j),j.id?'id:'+j.id:'',stableURL(j.url)?'url:'+stableURL(j.url):'',...(j.portal_links||[]).map(x=>stableURL(x.url)).filter(Boolean).map(u=>'url:'+u)].filter(Boolean))]}
 function snapshot(j){return {id:String(j.id||''),company:String(j.company||''),title:String(j.title||''),location:String(j.location||''),workplace:detectedWorkFormat(j),workplace_evidence:String(j.workplace_evidence||''),relocation:relocationInfo(j).status,relocation_region:relocationInfo(j).region,work_model:j.work_model||'Not specified',url:stableURL(j.url),portal_links:(j.portal_links||[]).map(x=>({url:stableURL(x.url)})).filter(x=>x.url)}}
-function rebuildAliases(){decisionAliases=new Map();for(const [k,r] of Object.entries(decisions)){for(const a of [k,...(r.aliases||[]),...keysFor(r.job||{})]){const previous=decisionAliases.get(a);if(!previous||String(decisions[previous]?.updated||'')<=String(r.updated||''))decisionAliases.set(a,k)}}}
+function rebuildAliases(){decisionAliases=new Map();for(const [k,r] of Object.entries(decisions)){if(k.startsWith("posting:"))continue;for(const a of [k,...(r.aliases||[]),...keysFor(r.job||{})]){const previous=decisionAliases.get(a);if(!previous||String(decisions[previous]?.updated||'')<=String(r.updated||''))decisionAliases.set(a,k)}}}
 function validDateString(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))}
 function knownTimestamp(s){return typeof s==='string'&&Number.isFinite(Date.parse(s))&&Date.parse(s)>0}
 function madridDate(s){if(!knownTimestamp(s))return '';const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day}
@@ -58,7 +58,10 @@ function dismissEvents(r){return Array.isArray(r?.dismissEvents)?[...new Map(r.d
 function extras(r){const notes=noteEntries(r),events=dismissEvents(r);return {...(typeof r?.manualMatch==='string'&&r.manualMatch?{manualMatch:r.manualMatch}:{}),...(notes.length?{notes}:{}),...(workOptions.includes(r?.workOverride)?{workOverride:r.workOverride}:{}),...(events.length?{dismissEvents:events}:{})}}
 function normalizeRecords(raw){const result=Object.create(null);for(const [k,r] of Object.entries(raw||{}))if(validRecord(r))result[k]={status:r.status,updated:r.updated,job:snapshot(r.job),aliases:Array.isArray(r.aliases)?r.aliases.filter(x=>typeof x==='string'):[],...applicationFields(r),...extras(r)};return result}
 function loadDecisions(){if(cloud)return;decisions=normalizeRecords(readStored(decisionStorageKey));rebuildAliases()}
-function decisionKey(j){return [...new Set(keysFor(j).map(k=>decisionAliases.get(k)).filter(k=>k&&Object.hasOwn(decisions,k)))].sort((a,b)=>String(decisions[b].updated).localeCompare(String(decisions[a].updated)))[0]||''}
+function decisionKey(j){
+    const exact='posting:'+postingKey(j);
+    if(Object.hasOwn(decisions,exact))return exact;
+    return [...new Set(keysFor(j).map(k=>decisionAliases.get(k)).filter(k=>k&&Object.hasOwn(decisions,k)))].sort((a,b)=>String(decisions[b].updated).localeCompare(String(decisions[a].updated)))[0]||''}
 function decisionFor(j){const status=decisions[decisionKey(j)]?.status;return status==='note'?'':status||''}
 function storageStatus(message){const node=$('decisionStorageStatus');node.textContent=message;node.classList.toggle('storage-error',storageFailure)}
 function persist(){if(cloud){rebuildAliases();saveCloudPending();queueCloudSync();return}try{localStorage.setItem(decisionStorageKey,JSON.stringify(decisions));storageFailure=false;storageStatus('Decisions saved on this browser.')}catch{storageFailure=true;storageStatus('Browser storage is unavailable or full. Decisions are only in memory. Export a backup before leaving.')}rebuildAliases()}
@@ -77,7 +80,7 @@ function migrateLegacy(){
 function reconcileDecisions(){
     let changed=false;
     for(const j of allVacancies()){
-        const k=decisionKey(j);if(!k)continue;
+        const k=decisionKey(j);if(!k||k.startsWith('posting:'))continue;
         const r=decisions[k],aliases=[...new Set([...(r.aliases||[]),...keysFor(j)])];
         if(aliases.length!==(r.aliases||[]).length||!r.job.company||!r.job.url||(workFormat(j)!=='Not specified'&&workFormat(j)!==r.job.workplace)||(relocationInfo(j).status!=='unknown'&&(relocationInfo(j).status!==r.job.relocation||relocationInfo(j).region!==r.job.relocation_region))||(j.work_model==='B2B / contractor'&&r.job.work_model!==j.work_model)){
             r.aliases=aliases;const next=snapshot(j);if(r.manualMatch&&postingKey(j)!==r.manualMatch)continue;if(next.workplace==='Not specified'&&r.job.workplace&&r.job.workplace!=='Not specified'){next.workplace=r.job.workplace;next.workplace_evidence=r.job.workplace_evidence}if(next.relocation==='unknown'&&r.job.relocation){next.relocation=r.job.relocation;next.relocation_region=r.job.relocation_region}if(next.work_model==='Not specified'&&r.job.work_model==='B2B / contractor')next.work_model=r.job.work_model;r.job={...r.job,...next};changed=true;
@@ -85,12 +88,14 @@ function reconcileDecisions(){
     }
     if(changed)persist();
 }
-function updateDecision(j,status,feedback=null,defer=false){
-    if(!storageFailure)loadDecisions();
+function updateDecision(j,status,feedback=null,bulk=false){
+    if(!bulk&&!storageFailure)loadDecisions();
     const oldKey=decisionKey(j),old=decisions[oldKey],keys=keysFor(j);
     if(!keys.length)return;
-    const key=oldKey||keys[0],job=snapshot(j),aliases=[...new Set([...(old?.aliases||[]),...keys])];
-    const existing=new Set(aliases.map(a=>decisionAliases.get(a)).filter(k=>k&&Object.hasOwn(decisions,k)));
+    // New bulk decisions belong to one posting, even for repeated titles in the same city.
+    const key=oldKey||(bulk?'posting:'+postingKey(j):keys[0]),job=snapshot(j);
+    const aliases=key.startsWith('posting:')?[]:[...new Set([...(old?.aliases||[]),...keys])];
+    const existing=bulk?new Set():new Set(aliases.map(a=>decisionAliases.get(a)).filter(k=>k&&Object.hasOwn(decisions,k)));
     const now=new Date().toISOString(),additional=extras(old);
     let next;
     if(old?.status!==status){
@@ -103,10 +108,10 @@ function updateDecision(j,status,feedback=null,defer=false){
         next={status:'note',updated:now,job,aliases,...additional};
     }
     // Compute the complete replacement while the alias index still refers to valid records.
+    if(oldKey)existing.add(oldKey);
     for(const k of existing)delete decisions[k];
     if(next)decisions[key]=next;
-    rebuildAliases();
-    persist();if(!defer)refreshView();
+    if(!bulk){persist();refreshView()}
     return {job:j,previous:old,expected:next?.updated};
 }
 function restoreDecision(change){
@@ -440,23 +445,68 @@ function groupByCompany(rows){
     }
     return [...groups.values()].map(g=>({...g,rows:g.rows.slice().sort((a,b)=>opportunityPriority(a)-opportunityPriority(b))}));
 }
+function companyTargets(rows,mode){
+    // Use the entire displayed group, including collapsed cards, but never cross queues.
+    const review=(data.review||[]).filter(j=>!verified(j)),matched=matchedRows();
+    const active=new Set((mode==='review'?review:matched).filter(inQueue).map(postingKey));
+    const other=mode==='review'?matched:review;
+    // The same listing can occur twice or share a decision via an alternative URL.
+    const outside=new Set(other.map(postingKey));
+    const protectedKeys=new Set(other.map(decisionKey).filter(Boolean));
+    const targets=[];
+    for(const j of rows){
+        const key=postingKey(j);
+        if(!key||!active.delete(key)||!inQueue(j))continue;
+        if(outside.has(key)||protectedKeys.has(decisionKey(j)))continue;
+        targets.push(j);
+    }
+    return targets;
+}
+async function dismissCompanyGroup(rows,mode,name){
+    const tab=mode==='review'?'Needs Human Verification':'Matched Jobs';
+    const targets=companyTargets(rows,mode);
+    if(!targets.length){notify('No separate vacancies to dismiss in this tab.');return}
+    const count=targets.length;
+    const feedback=await askDismiss('Dismiss '+count+(count===1?' vacancy':' vacancies')+' at '+name+' in '+tab+' only?');
+    if(!feedback)return;
+    if(!storageFailure)loadDecisions();
+    // Another member might have approved or applied while the dialog was open.
+    const current=companyTargets(targets,mode);
+    if(mode!==auditMode||current.length!==count){
+        refreshView();notify('Vacancies changed. Review the list and try again.');return;
+    }
+    let changed=0;
+    for(const j of current){
+        if(inQueue(j)&&updateDecision(j,'dismiss',feedback,true))changed++;
+    }
+    persist();refreshView();
+    notify('Dismissed '+changed+' in '+tab);
+}
 function mountGroup(root,g,mode,makeCard){
-    if(g.rows.length===1&&(mode!=='matched'||!knownEmployer(g.name)||$('demo').checked)){root.append(makeCard(g.rows[0]));return}
+    const companyActions=knownEmployer(g.name)&&(mode==='review'||(mode==='matched'&&!$('demo').checked));
+    if(g.rows.length===1&&!companyActions){root.append(makeCard(g.rows[0]));return}
     const rows=mode==='matched'?g.rows.slice().sort((a,b)=>(b.score??-1)-(a.score??-1)):g.rows;
     const group=el('section',undefined,'company-preview'),header=el('div',undefined,'company-preview-header'),identity=el('div',undefined,'company-preview-identity');
     identity.append(el('strong',g.name,'company-preview-name'));
     const locations=new Set(rows.map(j=>j.location).filter(useful));
-    identity.append(el('span',rows.length+' vacancies'+(locations.size?' · '+locations.size+' location'+(locations.size===1?'':'s'):''),'meta'));
+    identity.append(el('span',rows.length+(rows.length===1?' vacancy':' vacancies')+(locations.size?' · '+locations.size+' location'+(locations.size===1?'':'s'):''),'meta'));
     header.append(companyLogo(g.name),identity);
-    if(mode==='matched'&&knownEmployer(g.name)&&!$('demo').checked){
-        const companyRows=[...matchedRows(),...(data.review||[]).filter(j=>!verified(j))].filter(j=>norm(j.company)===norm(g.name)),history=Object.values(decisions).filter(r=>norm(r.job.company)===norm(g.name));
-        const applied=history.filter(r=>r.status==='applied'||r.appliedAt||r.appliedDate).length,dismissed=history.filter(r=>r.status==='dismiss').length,remaining=companyRows.filter(inQueue).length;
-        identity.append(el('span',applied+' applied · '+remaining+' remaining · '+dismissed+' dismissed','company-progress'));
+    if(companyActions){
         const menu=el('details',undefined,'company-menu'),summary=el('summary','Actions'),actions=el('div',undefined,'company-menu-items');
-        const historyBtn=el('button','View application history');historyBtn.onclick=()=>{trackerMode='applied';$('trackerSearch').value=g.name;setMode('applications')};
-        const dismissAll=el('button','Dismiss all current vacancies');dismissAll.onclick=async()=>{const targets=companyRows.filter(inQueue);if(!targets.length)return;const feedback=await askDismiss('Dismiss '+targets.length+' current vacancies at '+g.name+'?');if(!feedback)return;for(const j of targets)if(inQueue(j))updateDecision(j,'dismiss',feedback,true);refreshView();notify('Current vacancies dismissed')};
-        const exclude=el('button','Exclude company from recommendations');exclude.onclick=async()=>{if(await askConfirm('Hide current and future recommendations for '+g.name+'? You can undo this in Settings.'))excludeCompany(g.name)};
-        actions.append(historyBtn,dismissAll,exclude);menu.append(summary,actions);header.append(menu)
+        const dismissAll=el('button','Dismiss all current vacancies');
+        dismissAll.onclick=()=>dismissCompanyGroup(rows,mode,g.name);
+        if(mode==='matched'){
+            const history=Object.values(decisions).filter(r=>norm(r.job.company)===norm(g.name));
+            const applied=history.filter(r=>r.status==='applied'||r.appliedAt||r.appliedDate).length;
+            const dismissed=history.filter(r=>r.status==='dismiss').length;
+            identity.append(el('span',rows.length+' remaining in Matched Jobs · Company history: '+applied+' applied · '+dismissed+' dismissed','company-progress'));
+            const historyBtn=el('button','View application history');
+            historyBtn.onclick=()=>{trackerMode='applied';$('trackerSearch').value=g.name;setMode('applications')};
+            const exclude=el('button','Exclude company from recommendations');
+            exclude.onclick=async()=>{if(await askConfirm('Hide current and future recommendations for '+g.name+' in both Matched Jobs and Needs Human Verification? You can undo this in Settings.'))excludeCompany(g.name)};
+            actions.append(historyBtn,dismissAll,exclude);
+        }else actions.append(dismissAll);
+        menu.append(summary,actions);header.append(menu);
     }
     group.append(header);
     const primary=makeCard(rows[0]);primary.classList.add('company-primary');group.append(primary);

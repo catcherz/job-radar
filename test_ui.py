@@ -252,11 +252,13 @@ def main():
                 bulk.goto(page.url)
                 assert bulk.locator("#cloudLogin").is_visible()
                 bulk.click("#cloudClose")
+                bulk.evaluate("data.review[0].company=data.jobs[0].company;refreshView()")
                 bulk.locator("#jobs .company-menu summary").first.click()
                 bulk.get_by_text("Dismiss all current vacancies",exact=True).first.click()
                 bulk.locator("#dismissReason").select_option(label="Already applied")
                 bulk.locator("#dismissDialog button[value=confirm]").click()
                 bulk.wait_for_function("data.jobs.every(j=>decisionFor(j)==='dismiss')")
+                assert bulk.evaluate("inQueue(data.review[0]) && !decisionFor(data.review[0])")
                 bulk.reload()
                 assert bulk.locator("#cloudLogin").is_visible()
                 bulk.click("#cloudClose")
@@ -264,6 +266,45 @@ def main():
                 bulk.locator("#dismissedReason").select_option(label="Already applied")
                 assert bulk.locator("#dismissedResults .decision-status").all_text_contents()==["Dismissed · Already applied"]*2
                 assert bulk.locator("#applied").inner_text()=="0"
+                # Same employer in both tabs, including two distinct postings with identical titles.
+                scoped=browser.new_page()
+                scoped.set_default_timeout(6000)
+                scoped.goto(page.url)
+                scoped.click("#cloudClose")
+                scoped.evaluate("""() => {
+                    const base=data.review[0];
+                    const make=i=>({...base,company:data.jobs[0].company,title:i===0?'Moved':'Same title',
+                        id:'review'+i,url:'https://example.com/review'+i});
+                    data.review=[make(0),make(1),make(2),base];
+                    saveExtras(data.review[0],r=>r.manualMatch=postingKey(data.review[0]));
+                    refreshView();
+                }""")
+                scoped.click("#tabReview")
+                group=scoped.locator("#auditList .company-preview").filter(has_text="Same title")
+                group.locator(".company-menu summary").click()
+                dismiss=group.get_by_text("Dismiss all current vacancies",exact=True)
+                dismiss.click()
+                assert "2 vacancies" in scoped.inner_text("#dismissTarget")
+                assert "Needs Human Verification only" in scoped.inner_text("#dismissTarget")
+                scoped.click("#dismissDialog button[value=cancel]")
+                assert scoped.inner_text("#navReview")=="3"
+                dismiss.click()
+                scoped.click("#dismissDialog button[value=confirm]")
+                scoped.wait_for_function("document.getElementById('navReview').textContent==='1'")
+                assert scoped.inner_text("#navMatched")=="3"
+                assert scoped.inner_text("#navDismissed")=="2"
+                assert scoped.evaluate("verified(data.review[0]) && inQueue(data.review[0]) && inQueue(data.review[3])")
+                scoped.click("#tabMatched")
+                scoped.check("#verifiedOnly")
+                scoped.click("#jobs .company-menu summary")
+                scoped.locator("#jobs").get_by_text("Dismiss all current vacancies",exact=True).click()
+                assert "1 vacancy" in scoped.inner_text("#dismissTarget")
+                assert "Matched Jobs only" in scoped.inner_text("#dismissTarget")
+                scoped.click("#dismissDialog button[value=confirm]")
+                scoped.wait_for_function("decisionFor(data.review[0])==='dismiss'")
+                assert scoped.inner_text("#navMatched")=="2"
+                assert scoped.inner_text("#navReview")=="1"
+                scoped.close()
                 # Use a separate context and fake tokens. No Supabase requests leave the browser.
                 ctx=browser.new_context()
                 shared={"revision":1,"decisions":{}}
