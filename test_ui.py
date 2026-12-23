@@ -351,6 +351,51 @@ def main():
                     assert multi.inner_text("#dismissedResults").count("Closed listings")==2
                     assert multi.inner_text("#dismissedResults").count("Vacancy no longer available")==2
                     multi.close()
+                # The first page has 30 companies, with two postings in the first group.
+                pick=browser.new_page()
+                pick.set_default_timeout(8000)
+                pick.goto(page.url)
+                pick.click("#cloudClose")
+                pick.check("#matchedSelectAll")
+                assert pick.inner_text("#selectionCount")=="2 selected"
+                assert pick.is_hidden("#moveSelected")
+                pick.click("#jobs .company-more")
+                assert pick.locator("#jobs .vacancy-select:checked").count()==2
+                pick.uncheck("#matchedSelectAll")
+                assert pick.is_hidden("#selectionBar")
+                pick.evaluate("""() => {
+                    const base=data.review[0];
+                    data.review=Array.from({length:32},(_,i)=>({...base,company:'Team '+Math.max(1,i),
+                        id:'batch'+i,url:'https://example.com/batch'+i}));
+                    refreshView();
+                }""")
+                pick.click("#tabReview")
+                pick.check("#reviewSelectAll")
+                assert pick.inner_text("#selectionCount")=="31 selected"
+                assert "1 hidden vacancy" in pick.inner_text("#auditPanel .page-select")
+                pick.evaluate("document.getElementById('auditNext').click()")
+                assert pick.is_hidden("#selectionBar")
+                pick.check("#reviewSelectAll")
+                assert pick.inner_text("#selectionCount")=="1 selected"
+                pick.evaluate("document.getElementById('auditPrev').click()")
+                pick.check("#reviewSelectAll")
+                pick.locator("#auditList .vacancy-select").nth(1).uncheck()
+                assert pick.eval_on_selector("#reviewSelectAll","el=>el.indeterminate")
+                pick.click("#moveSelected")
+                assert "30 selected vacancies" in pick.inner_text("#confirmMessage")
+                pick.click("#confirmDialog button[value=cancel]")
+                assert pick.inner_text("#selectionCount")=="30 selected"
+                pick.click("#moveSelected")
+                pick.click("#confirmDialog button[value=confirm]")
+                pick.wait_for_function("document.getElementById('navReview').textContent==='2'")
+                assert pick.evaluate("verified(data.review[0]) && verified(data.review[1]) && !verified(data.review[2]) && !verified(data.review[31])")
+                assert pick.inner_text("#navMatched")=="32"
+                assert pick.inner_text("#navDismissed")=="0"
+                assert pick.is_hidden("#selectionBar")
+                pick.reload()
+                pick.click("#cloudClose")
+                assert pick.inner_text("#navMatched")=="32"
+                pick.close()
                 # Use a separate context and fake tokens. No Supabase requests leave the browser.
                 ctx=browser.new_context()
                 shared={"revision":1,"decisions":{}}
@@ -382,7 +427,9 @@ def main():
                 auth.click("#auditList .vacancy-note summary")
                 auth.fill("#auditList .vacancy-note textarea","Ready to apply")
                 auth.locator("#auditList").get_by_role("button",name="Add note").click()
-                auth.click("#auditList [data-move=matched]")
+                auth.check("#reviewSelectAll")
+                auth.click("#moveSelected")
+                auth.click("#confirmDialog button[value=confirm]")
                 auth.wait_for_function("!cloudBusy && Object.values(cloud.base).some(r=>r.manualMatch)")
                 other=browser.new_context()
                 other.route("https://*.supabase.co/**",auth_response)
