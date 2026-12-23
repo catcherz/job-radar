@@ -305,6 +305,52 @@ def main():
                 assert scoped.inner_text("#navMatched")=="2"
                 assert scoped.inner_text("#navReview")=="1"
                 scoped.close()
+                # Select individual postings across companies, with one shared event per posting.
+                for tab,list_selector in (("Matched","#jobs"),("Review","#auditList")):
+                    multi=browser.new_page()
+                    multi.set_default_timeout(6000)
+                    multi.goto(page.url)
+                    multi.click("#cloudClose")
+                    multi.evaluate("""() => {
+                        for(const key of ['jobs','review']){
+                            const base=data[key][0];
+                            data[key]=[1,2,3].map(i=>({...base,company:'Employer '+i,
+                                id:key+i,url:'https://example.com/'+key+i}));
+                        }
+                        refreshView();
+                    }""")
+                    multi.click("#tab"+tab)
+                    boxes=multi.locator(list_selector+" .vacancy-select")
+                    assert boxes.count()==3
+                    boxes.first.check()
+                    multi.click("#tab"+("Review" if tab=="Matched" else "Matched"))
+                    assert multi.is_hidden("#selectionBar")
+                    multi.click("#tab"+tab)
+                    assert not boxes.first.is_checked()
+                    boxes.first.check()
+                    multi.click("#clearSelection")
+                    assert not boxes.first.is_checked()
+                    boxes.first.check()
+                    boxes.last.check()
+                    assert multi.inner_text("#selectionCount")=="2 selected"
+                    multi.click("#dismissSelected")
+                    assert "2 selected vacancies" in multi.inner_text("#dismissTarget")
+                    multi.click("#dismissDialog button[value=cancel]")
+                    assert boxes.first.is_checked() and boxes.last.is_checked()
+                    multi.click("#dismissSelected")
+                    multi.select_option("#dismissReason","expired")
+                    multi.fill("#dismissComment","Closed listings")
+                    multi.click("#dismissDialog button[value=confirm]")
+                    multi.wait_for_selector("#selectionBar",state="hidden")
+                    assert boxes.count()==1
+                    assert multi.inner_text("#nav"+("Review" if tab=="Matched" else "Matched"))=="3"
+                    multi.reload()
+                    multi.click("#cloudClose")
+                    multi.click("#tabDismissed")
+                    assert multi.locator("#dismissedResults .decision-status").count()==2
+                    assert multi.inner_text("#dismissedResults").count("Closed listings")==2
+                    assert multi.inner_text("#dismissedResults").count("Vacancy no longer available")==2
+                    multi.close()
                 # Use a separate context and fake tokens. No Supabase requests leave the browser.
                 ctx=browser.new_context()
                 shared={"revision":1,"decisions":{}}
