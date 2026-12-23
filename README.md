@@ -51,3 +51,6 @@ A partial search lists failed queries and unavailable sources. Google Jobs retri
 
 ## Dismiss a company group
 In Matched Jobs or Needs Human Verification, group by company and choose Actions → Dismiss all current vacancies. The dialog shows the tab and count. This includes collapsed rows in the filtered group. Manually verified jobs belong to Matched Jobs. Company exclusion remains a separate workspace-wide action.
+
+### Dismiss selected vacancies
+In Matched Jobs or Needs Human Verification, check the boxes beside any job titles, including vacancies from different companies. Choose **Dismiss selected**, enter a shared reason and optional comment, then confirm. Cancel keeps your selection. Clear removes the checks. Changing tabs clears the selection and filtering removes hidden selections. Restore individual postings from Dismissed Jobs.

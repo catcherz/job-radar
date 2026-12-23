@@ -104,3 +104,6 @@ The 14 December Asturias query timed out in run 66. recovery.json contains missi
 
 ## Company dismissal scope (2022776)
 Use the displayed company group for a single queue. A local simulation on d4ca2e9 preserved all six Jobgether matches when dismissing 98 review rows and vice versa. Build and 75 unit tests passed locally. Chromium runs in CI.
+
+### Checkbox selection (a64802a)
+Selection stays in memory in one queue, across expanded groups and pagination. The existing dismissal dialog writes a separate history event per posting with the same feedback. Local checks passed for 75 unit tests, the snapshot build and simulated DOM interactions in both queues. Local Chromium launch was blocked by macOS, so check the push workflow for the Playwright result.

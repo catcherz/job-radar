@@ -95,3 +95,6 @@ Allow one timeout retry across the six Google Jobs queries. Preserve earlier can
 
 ## D27 — Bulk dismissal (2022776)
 Limit bulk dismissal to the filtered group in the selected tab. Recheck membership after confirmation. Separate new bulk decisions by posting and retain the existing reason and restore workflow.
+
+## D28 — Selective bulk dismissal (a64802a)
+Allow arbitrary postings across employers within a single queue. Clear the selection on workspace or tab changes and prune it to filtered results. Reuse D27 eligibility checks and protect unselected postings sharing a decision.

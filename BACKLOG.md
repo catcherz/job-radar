@@ -84,3 +84,5 @@ Relevant automated tests, clear verification results, no unintended API calls, a
 - [ ] Verify first live rollover after 1899630 and retire the one-time recovery fixture after the next saved snapshot.
 
 - [ ] Verify tab-specific company dismissal across signed-in devices after 2022776.
+
+- [x] Select individual vacancies across companies for one dismissal with shared feedback (a64802a). Browser regression coverage includes cancellation, tab isolation and persistence. Verify the deployment workflow for the browser result.
